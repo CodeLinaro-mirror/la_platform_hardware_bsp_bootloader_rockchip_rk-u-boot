@@ -27,8 +27,44 @@
 
 DECLARE_GLOBAL_DATA_PTR;
 
-/* From lowlevel_init.S */
-extern unsigned long fw_dtb_pointer;
+static const struct bcm2835_gpio_platdata gpio_platdata = {
+	.base = BCM2835_GPIO_BASE,
+};
+
+U_BOOT_DEVICE(bcm2835_gpios) = {
+	.name = "gpio_bcm2835",
+	.platdata = &gpio_platdata,
+};
+
+#ifdef CONFIG_PL01X_SERIAL
+static struct pl01x_serial_platdata serial_platdata_pl01x = {
+#ifndef CONFIG_BCM2835
+	.base = 0x3f201000,
+#else
+	.base = 0x20201000,
+#endif
+	.type = TYPE_PL011,
+	.skip_init = true,
+};
+
+U_BOOT_DEVICE(bcm2835_serials) = {
+	.name = "serial_pl01x",
+	.platdata = &serial_platdata_pl01x,
+};
+#endif  /* CONFIG_PL01X_SERIAL */
+
+#ifdef CONFIG_BCM283X_MU_SERIAL
+static struct bcm283x_mu_serial_platdata serial_platdata_bcm283x_mu = {
+	.base = 0x3f215040,
+	.clock = 250000000,
+	.skip_init = true,
+};
+
+U_BOOT_DEVICE(bcm2837_serials) = {
+	.name = "serial_bcm283x_mu",
+	.platdata = &serial_platdata_bcm283x_mu,
+};
+#endif  /* CONFIG_BCM283X_MU_SERIAL */
 
 /* TODO(sjg@chromium.org): Move these to the msg.c file */
 struct msg_get_arm_mem {
@@ -475,8 +511,17 @@ static void get_board_rev(void)
 	printf("RPI %s (0x%x)\n", model->name, revision);
 }
 
-#ifndef CONFIG_PL01X_SERIAL
-static bool rpi_is_serial_active(void)
+int board_init(void)
+{
+	get_board_rev();
+
+	gd->bd->bi_boot_params = 0x100;
+
+	return power_on_module(BCM2835_MBOX_POWER_DEVID_USB_HCD);
+}
+
+#ifdef CONFIG_BCM283X_MU_SERIAL
+static bool rpi_is_miniuart_active(void)
 {
 	int serial_gpio = 15;
 	struct udevice *dev;
@@ -500,8 +545,14 @@ static bool rpi_is_serial_active(void)
  */
 static void rpi_disable_inactive_uart(void)
 {
-	struct udevice *dev;
-	struct bcm283x_mu_serial_platdata *plat;
+#ifdef CONFIG_BCM283X_MU_SERIAL
+	/* Disable mini-UART I/O if it's not pinmuxed to our pins */
+	if (!rpi_is_miniuart_active()) {
+		serial_platdata_bcm283x_mu.disabled = true;
+	} else {
+		serial_platdata_pl01x.disabled = true;
+	}
+#endif
 
 	if (uclass_get_device_by_driver(UCLASS_SERIAL,
 					DM_GET_DRIVER(serial_bcm283x_mu),
