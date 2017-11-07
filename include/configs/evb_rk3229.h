@@ -9,6 +9,9 @@
 
 #include <configs/rk322x_common.h>
 
+#define CONFIG_MISC_INIT_R
+#define CONFIG_SERIAL_TAG
+#define CONFIG_ENV_OVERWRITE
 
 /* Store env in emmc */
 #define CONFIG_SYS_MMC_ENV_DEV          0
