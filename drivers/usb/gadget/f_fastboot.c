@@ -443,9 +443,15 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 
 		strncat(response, uuid, chars_left);
 	} else if (strncmp("at-vboot-state", cmd, 14) == 0) {
-		char uuid[32] = {0};
+#ifdef CONFIG_AVB_LIBAVB_USER
+		char vboot_state[200] = {0};
 
-		strncat(response, uuid, chars_left);
+		avb_get_at_vboot_state(vboot_state);
+		strncat(response, vboot_state, chars_left);
+#else
+		fastboot_tx_write_str("FAILnot implemented");
+		return;
+#endif
 	} else if (!strcmp_l1("slot-count", cmd)) {
 #ifdef CONFIG_AVB_LIBAVB_USER
 		char slot_count[2];
