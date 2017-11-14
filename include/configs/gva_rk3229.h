@@ -39,7 +39,11 @@
 	"name=persist,size=4M,uuid=${uuid_gpt_persist};" \
 	"name=userdata,size=-,uuid=${uuid_gpt_userdata};\0" \
 
-#define CONFIG_PREBOOT
+#define CONFIG_PREBOOT \
+	"mmc dev 0; " \
+	"if usb info; then " \
+		"usb start 0; " \
+	"fi; "
 
 #define CONFIG_SYS_BOOT_RAMDISK_HIGH
 #undef CONFIG_BOOTCOMMAND
