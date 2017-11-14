@@ -84,23 +84,23 @@ int setup_boot_mode(void)
 	switch (boot_mode) {
 	case BOOT_FASTBOOT:
 		printf("enter fastboot!\n");
-		env_set("preboot", "setenv preboot; fastboot usb 0");
+		env_set("preboot", CONFIG_PREBOOT "fastboot usb 0");
 		break;
 	case BOOT_UMS:
 		printf("enter UMS!\n");
-		env_set("preboot", "setenv preboot; ums mmc 0");
+		env_set("preboot", CONFIG_PREBOOT "ums mmc 0");
 		break;
 	case BOOT_LOADER:
 		printf("enter Rockusb!\n");
-		env_set("preboot", "setenv preboot; rockusb 0 mmc 0");
+		env_set("preboot", CONFIG_PREBOOT "rockusb 0 mmc 0");
 		break;
 	case BOOT_CHARGING:
 		printf("enter charging!\n");
-		env_set("preboot", "setenv preboot; charge");
+		env_set("preboot", CONFIG_PREBOOT "charge");
 		break;
 	case BOOT_RECOVERY:
 		printf("enter Recovery mode!\n");
-		env_set("reboot_mode", "recovery");
+		env_set("reboot_mode", CONFIG_PREBOOT "recovery");
 		break;
 	}
 

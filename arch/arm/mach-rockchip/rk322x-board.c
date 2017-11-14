@@ -56,7 +56,7 @@ int board_late_init(void)
 
 	if (fastboot_key_pressed()) {
 		printf("fastboot key pressed!\n");
-		env_set("preboot", "setenv preboot; fastboot usb 0");
+		env_set("preboot", CONFIG_PREBOOT "fastboot usb 0");
 	}
 
 	return rk_board_late_init();
