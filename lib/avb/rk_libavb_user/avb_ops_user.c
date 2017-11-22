@@ -158,9 +158,20 @@ static AvbIOResult validate_vbmeta_public_key(
 	size_t public_key_metadata_length,
 	bool *out_is_trusted)
 {
+#ifdef AVB_VBMETA_PUBLIC_KEY_VALIDATE
+	if (out_is_trusted != NULL) {
+		avb_atx_validate_vbmeta_public_key(ops,
+						   public_key_data,
+						   public_key_length,
+						   public_key_metadata,
+						   public_key_metadata_length,
+						   out_is_trusted);
+	}
+#else
 	if (out_is_trusted != NULL) {
 		*out_is_trusted = true;
 	}
+#endif
 	return AVB_IO_RESULT_OK;
 }
 
@@ -293,6 +304,8 @@ AvbOps* avb_ops_user_new(void)
 	ops->ab_ops->read_ab_metadata = avb_ab_data_read;
 	ops->ab_ops->write_ab_metadata = avb_ab_data_write;
 	ops->ab_ops->init_ab_metadata = avb_ab_data_init;
+	ops->atx_ops->read_permanent_attributes = avb_read_perm_attr;
+	ops->atx_ops->read_permanent_attributes_hash = avb_read_perm_attr_hash;
 out:
 	return ops;
 }
@@ -463,6 +476,14 @@ int avb_write_vbootkey_hash(uint8_t *buf, uint8_t length)
 int avb_close_optee_client(void)
 {
 	if(trusty_notify_optee_uboot_end())
+		return -1;
+	return 0;
+}
+
+int avb_write_attribute_hash(uint8_t *buf, uint8_t length)
+{
+	if (trusty_write_attribute_hash((uint32_t *)buf,
+	    (uint32_t)(length/sizeof(uint32_t))))
 		return -1;
 	return 0;
 }

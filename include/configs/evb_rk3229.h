@@ -9,9 +9,6 @@
 
 #include <configs/rk322x_common.h>
 
-#define CONFIG_MISC_INIT_R
-#define CONFIG_SERIAL_TAG
-#define CONFIG_ENV_OVERWRITE
 
 /* Store env in emmc */
 #define CONFIG_SYS_MMC_ENV_DEV          0
@@ -21,10 +18,12 @@
 
 #ifndef CONFIG_SPL_BUILD
 /* Enable gpt partition table */
+#undef CONFIG_PREBOOT
 #define CONFIG_PREBOOT \
 	"mmc dev 0; " \
-	"if usb info; then " \
-		"usb start 0; " \
+	"gpt guid mmc 0; " \
+	"if test $? = 1; then " \
+		"fastboot usb 0; " \
 	"fi; "
 
 #define CONFIG_SYS_BOOT_RAMDISK_HIGH

@@ -28,14 +28,14 @@
 #define RK3399_STROBE           BIT(1)
 #define RK3399_CSB              BIT(0)
 
-#define RK322x_A_SHIFT          6
-#define RK322x_A_MASK           0x3ff
-#define RK322x_NFUSES           32
-#define RK322x_BYTES_PER_FUSE   1
-#define RK322x_PGENB            BIT(3)
-#define RK322x_LOAD             BIT(2)
-#define RK322x_STROBE           BIT(1)
-#define RK322x_CSB              BIT(0)
+#define RK3288_A_SHIFT          6
+#define RK3288_A_MASK           0x3ff
+#define RK3288_NFUSES           32
+#define RK3288_BYTES_PER_FUSE   1
+#define RK3288_PGENB            BIT(3)
+#define RK3288_LOAD             BIT(2)
+#define RK3288_STROBE           BIT(1)
+#define RK3288_CSB              BIT(0)
 
 typedef int (*EFUSE_READ)(struct udevice *dev, int offset, void *buf, int size);
 
@@ -139,39 +139,45 @@ static int rockchip_rk3399_efuse_read(struct udevice *dev, int offset,
 	return 0;
 }
 
-static int rockchip_rk322x_efuse_read(struct udevice *dev, int offset,
+static int rockchip_rk3288_efuse_read(struct udevice *dev, int offset,
 				      void *buf, int size)
 {
 	struct rockchip_efuse_platdata *plat = dev_get_platdata(dev);
 	struct rockchip_efuse_regs *efuse =
 		(struct rockchip_efuse_regs *)plat->base;
 	u8 *buffer = buf;
-	int max_size = RK322x_NFUSES * RK322x_BYTES_PER_FUSE;
+	int max_size = RK3288_NFUSES * RK3288_BYTES_PER_FUSE;
 
 	if (size > (max_size - offset))
 		size = max_size - offset;
 
 	/* Switch to read mode */
-	writel(RK322x_LOAD | RK322x_PGENB, &efuse->ctrl);
+	writel(RK3288_LOAD | RK3288_PGENB, &efuse->ctrl);
 	udelay(1);
 
 	while (size--) {
-		writel(readl(&efuse->ctrl) & (~(RK322x_A_MASK << RK322x_A_SHIFT)), &efuse->ctrl);
+		writel(readl(&efuse->ctrl) &
+				(~(RK3288_A_MASK << RK3288_A_SHIFT)),
+				&efuse->ctrl);
 		/* set addr */
-		writel(readl(&efuse->ctrl) | ((offset++ & RK322x_A_MASK) << RK322x_A_SHIFT), &efuse->ctrl);
+		writel(readl(&efuse->ctrl) |
+				((offset++ & RK3288_A_MASK) << RK3288_A_SHIFT),
+				&efuse->ctrl);
 		udelay(1);
 		/* strobe low to high */
-		writel(readl(&efuse->ctrl) | RK322x_STROBE, &efuse->ctrl);
+		writel(readl(&efuse->ctrl) |
+				RK3288_STROBE, &efuse->ctrl);
 		ndelay(60);
 		/* read data */
 		*buffer++ = readl(&efuse->dout);
 		/* reset strobe to low */
-		writel(readl(&efuse->ctrl) & (~RK322x_STROBE), &efuse->ctrl);
+		writel(readl(&efuse->ctrl) &
+				(~RK3288_STROBE), &efuse->ctrl);
 		udelay(1);
 	}
 
 	/* Switch to standby mode */
-	writel(RK322x_PGENB | RK322x_CSB, &efuse->ctrl);
+	writel(RK3288_PGENB | RK3288_CSB, &efuse->ctrl);
 
 	return 0;
 }
@@ -202,12 +208,24 @@ static int rockchip_efuse_ofdata_to_platdata(struct udevice *dev)
 
 static const struct udevice_id rockchip_efuse_ids[] = {
 	{
-		.compatible = "rockchip,rk3399-efuse",
-		.data = (ulong)&rockchip_rk3399_efuse_read,
+		.compatible = "rockchip,rockchip-efuse",
+		.data = (void *)&rockchip_rk3288_efuse_read,
+	},
+	{
+		.compatible = "rockchip,rk3066a-efuse",
+		.data = (void *)&rockchip_rk3288_efuse_read,
+	},
+	{
+		.compatible = "rockchip,rk3188-efuse",
+		.data = (void *)&rockchip_rk3288_efuse_read,
 	},
 	{
 		.compatible = "rockchip,rk322x-efuse",
-		.data = (ulong)&rockchip_rk322x_efuse_read,
+		.data = (void *)&rockchip_rk3288_efuse_read,
+	},
+	{
+		.compatible = "rockchip,rk3399-efuse",
+		.data = (ulong)&rockchip_rk3399_efuse_read,
 	},
 	{}
 };
