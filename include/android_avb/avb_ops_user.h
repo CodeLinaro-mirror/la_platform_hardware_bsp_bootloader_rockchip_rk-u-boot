@@ -32,6 +32,9 @@
 #define PERM_ATTR_TOTAL_SIZE  1084
 #define VBOOT_KEY_HASH_SIZE   32
 
+#define ANDROID_VBOOT_LOCK 0
+#define ANDROID_VBOOT_UNLOCK 1
+
 /* Allocates an AvbOps instance suitable for use in Android userspace
  * on the device. Returns NULL on OOM.
  *
