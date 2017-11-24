@@ -723,10 +723,9 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 				flags,
 				AVB_HASHTREE_ERROR_MODE_RESTART_AND_INVALIDATE,
 				&slot_data)) {
-			avb_slot_verify_data_free(slot_data);
-			avb_ops_user_free(ops);
 			printf("avb_ab_flow() error!\n");
-			return CMD_RET_FAILURE;
+			avb_ops_user_free(ops);
+			goto fail;
 		}
 
 		command_line = android_assemble_cmdline(slot_data->ab_suffix,
@@ -744,6 +743,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		       slot_data->loaded_partitions->data,
 		       slot_data->loaded_partitions->data_size);
 		android_bootloader_boot_kernel(load_address);
+		avb_ops_user_free(ops);
 	} else if (verify_flag == 'n') {
 		load_address = CONFIG_SYS_LOAD_ADDR;
 		avb_ab_slot_select(ops->ab_ops, boot_slot_select);
@@ -760,7 +760,12 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		strcat(root_data, " ");
 		strcat(root_data, command_line);
 		env_set("bootargs", root_data);
-		android_avb_boot_flow(boot_slot_select, load_address);
+		if (android_avb_boot_flow(boot_slot_select, load_address)) {
+			printf("Cannot boot the system, goto the fastboot!\n");
+			avb_ops_user_free(ops);
+			goto fail;
+		}
+		avb_ops_user_free(ops);
 	} else if (verify_flag == 'o') {
 		load_address = CONFIG_SYS_LOAD_ADDR;
 		strcat(slot_partition[1], requested_partitions[1]);
@@ -774,12 +779,24 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		strcat(root_data, " ");
 		strcat(root_data, command_line);
 		env_set("bootargs", root_data);
-		android_boot_flow(load_address);
+		if (android_boot_flow(load_address)) {
+			printf("Cannot boot the system, goto the fastboot!\n");
+			avb_ops_user_free(ops);
+			goto fail;
+		}
+		avb_ops_user_free(ops);
 	} else {
 		return CMD_RET_USAGE;
 	}
 
 	return CMD_RET_SUCCESS;
+fail:
+	if (fastboot_cmd == NULL) {
+		printf("fastboot_cmd is null, run default fastboot_cmd!\n");
+		fastboot_cmd = "fastboot usb 0";
+	}
+
+	return run_command(fastboot_cmd, CMD_FLAG_ENV);
 }
 
 static cmd_tbl_t cmd_avb[] = {
