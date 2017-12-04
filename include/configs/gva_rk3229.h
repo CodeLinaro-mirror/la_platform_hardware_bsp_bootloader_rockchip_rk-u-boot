@@ -9,6 +9,8 @@
 
 #include <configs/rk322x_common.h>
 
+#define FASTBOOT_KEY_GPIO 116 /* GPIO3_C4 */
+
 /* Read CPUID and set "serial#" env. */
 #define CONFIG_MISC_INIT_R
 #define CONFIG_SERIAL_TAG
