@@ -647,6 +647,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	bool unlocked;
 	const char *mode_cmdline = NULL;
 	char root_data[70] = "root=PARTUUID=";
+	char *vboot_state = "androidboot.verifiedbootstate=";
 	char avb_root_data[2000] = {0};
 	size_t guid_buf_size = 37;
 	char guid_buf[37];
@@ -654,6 +655,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	char boot_slot_select[5];
 	struct android_bootloader_message data;
 	const char *fastboot_cmd = env_get("fastbootcmd");
+	AvbABFlowResult ab_result;
 
 	if (argc != 2)
 		return CMD_RET_USAGE;
@@ -718,14 +720,27 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	verify_flag = argv[1][0];
 	if (verify_flag == 'v') {
 		debug("start with verify!\n");
-		if (avb_ab_flow(ops->ab_ops,
+		ab_result =
+		    avb_ab_flow(ops->ab_ops,
 				requested_partitions,
 				flags,
 				AVB_HASHTREE_ERROR_MODE_RESTART_AND_INVALIDATE,
-				&slot_data)) {
+				&slot_data);
+		if ((ab_result != AVB_AB_FLOW_RESULT_OK) &&
+		    (ab_result !=
+		    AVB_AB_FLOW_RESULT_OK_WITH_VERIFICATION_ERROR)) {
 			printf("avb_ab_flow() error!\n");
 			avb_ops_user_free(ops);
 			goto fail;
+		}
+
+		if (ab_result ==\
+		    AVB_AB_FLOW_RESULT_OK_WITH_VERIFICATION_ERROR) {
+			strcat(avb_root_data, vboot_state);
+			strcat(avb_root_data, "orange");
+		} else if (ab_result == AVB_AB_FLOW_RESULT_OK) {
+			strcat(avb_root_data, vboot_state);
+			strcat(avb_root_data, "green");
 		}
 
 		command_line = android_assemble_cmdline(slot_data->ab_suffix,
