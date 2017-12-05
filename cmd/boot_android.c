@@ -669,7 +669,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			return run_command(fastboot_cmd, CMD_FLAG_ENV);
 		} else {
 			printf("The fastbootcmd is NULL!\n");
-			return CMD_RET_SUCCESS;
+			goto fail;
 		}
 	} else if (!strcmp("boot-recovery", data.command)) {
 		printf("Enter boot-recovery!\n");
