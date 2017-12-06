@@ -247,4 +247,13 @@ int avb_write_attribute_hash(uint8_t *buf, uint8_t length);
  */
 void avb_get_at_vboot_state(char *buf);
 
+/**
+ * Get ab information from misc partition
+ *
+ * @param ab_data    the struct of ab information
+ *
+ * @return 0 if the command succeeded, -1 if it failed
+ */
+int avb_get_ab_info(AvbABData* ab_data);
+
 #endif

@@ -854,3 +854,22 @@ void avb_get_at_vboot_state(char *buf)
 	strcat(buf, temp_data);
 	strcat(buf, crlf);
 }
+
+int avb_get_ab_info(AvbABData* ab_data)
+{
+	AvbOps* ops;
+	AvbABData ab_data_orig;
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		printf("%s: avb_ops_user_new() failed!\n", __FILE__);
+		return -1;
+	}
+	if (load_metadata(ops->ab_ops, ab_data, &ab_data_orig)) {
+		printf("%s: Load ab info fail!\n", __FILE__);
+		avb_ops_user_free(ops);
+		return -1;
+	}
+
+	avb_ops_user_free(ops);
+	return 0;
+}
