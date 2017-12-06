@@ -35,7 +35,11 @@
 #include <android_avb/avb_ops_user.h>
 #include <android_avb/libavb_ab.h>
 #include <android_avb/avb_atx_validate.h>
+#include <android_avb/avb_atx_types.h>
 #include <optee_include/OpteeClientInterface.h>
+#include <optee_include/tee_api_defines.h>
+#include <android_avb/avb_vbmeta_image.h>
+#include <android_avb/avb_atx_validate.h>
 
 static void byte_to_block(int64_t *offset,
 			  size_t *num_bytes,
@@ -486,4 +490,251 @@ int avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 	    (uint32_t)(length/sizeof(uint32_t))))
 		return -1;
 	return 0;
+}
+
+#define VBMETA_MAX_SIZE 65536
+#define ROLLBACK_MAX_SIZE 20
+
+int avb_read_all_rollback_index(char *buffer)
+{
+	AvbOps* ops;
+	AvbVBMetaImageHeader vbmeta_header;
+	uint8_t* vbmeta_buf = NULL;
+	uint64_t stored_rollback_index;
+	AvbIOResult io_ret;
+	size_t vbmeta_num_read;
+	char temp[ROLLBACK_MAX_SIZE] = {0};
+	AvbAtxPublicKeyMetadata *metadata;
+
+	vbmeta_buf = malloc(VBMETA_MAX_SIZE);
+	if (vbmeta_buf == NULL) {
+		return -1;
+	}
+
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		free(vbmeta_buf);
+		printf("avb_ops_user_new() failed!\n");
+		return -1;
+	}
+
+	io_ret = ops->read_rollback_index(
+		ops, 0, &stored_rollback_index);
+	if (io_ret != AVB_IO_RESULT_OK)
+		goto out;
+
+	io_ret = ops->read_from_partition(ops,
+					  "vbmeta_a",
+					  0,
+					  VBMETA_MAX_SIZE,
+					  vbmeta_buf,
+					  &vbmeta_num_read);
+	if (io_ret != AVB_IO_RESULT_OK)
+		goto out;
+
+	if (vbmeta_num_read != VBMETA_MAX_SIZE)
+		goto out;
+	sprintf(temp, "%lld", stored_rollback_index);
+	strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+	strncat(buffer, ":", 1);
+	avb_vbmeta_image_header_to_host_byte_order((AvbVBMetaImageHeader*)
+						   vbmeta_buf,
+                                                   &vbmeta_header);
+	sprintf(temp, "%lld", vbmeta_header.rollback_index);
+	strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+	strncat(buffer, ",", 1);
+	if (vbmeta_header.public_key_metadata_size > 0) {
+		metadata = (AvbAtxPublicKeyMetadata *)(vbmeta_buf +
+			   sizeof(AvbVBMetaImageHeader) +
+			   vbmeta_header.authentication_data_block_size +
+			   vbmeta_header.public_key_metadata_offset);
+		/* Verify the PIK certificate. */
+		io_ret =
+			ops->read_rollback_index(ops,
+						AVB_ATX_PIK_VERSION_LOCATION,
+						&stored_rollback_index);
+		if (io_ret != AVB_IO_RESULT_OK) {
+			avb_error("Failed to read PIK minimum version.\n");
+			goto out;
+		}
+		/* PIK rollback index */
+		sprintf(temp, "%lld", stored_rollback_index);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ":", 1);
+		sprintf(temp, "%lld", metadata->\
+			product_intermediate_key_certificate.\
+			signed_data.key_version);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ",", 1);
+		/* Verify the PSK certificate. */
+		io_ret =
+			ops->read_rollback_index(ops,
+						 AVB_ATX_PSK_VERSION_LOCATION,
+						 &stored_rollback_index);
+		if (io_ret != AVB_IO_RESULT_OK) {
+			avb_error("Failed to read PSK minimum version.\n");
+			goto out;
+		}
+		/* PSK rollback index */
+		sprintf(temp, "%lld", stored_rollback_index);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ":", 1);
+		sprintf(temp, "%lld", metadata->\
+			product_signing_key_certificate.\
+			signed_data.key_version);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ",", 1);
+	}
+
+	io_ret = ops->read_from_partition(ops,
+					  "vbmeta_b",
+					  0,
+					  VBMETA_MAX_SIZE,
+					  vbmeta_buf,
+					  &vbmeta_num_read);
+	if (io_ret != AVB_IO_RESULT_OK)
+		goto out;
+
+	if (vbmeta_num_read != VBMETA_MAX_SIZE)
+		goto out;
+
+	sprintf(temp, "%lld", stored_rollback_index);
+	strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+	strncat(buffer, ":", 1);
+	avb_vbmeta_image_header_to_host_byte_order((AvbVBMetaImageHeader*)
+						   vbmeta_buf,
+                                                   &vbmeta_header);
+	sprintf(temp, "%lld", vbmeta_header.rollback_index);
+	strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+	if (vbmeta_header.public_key_metadata_size > 0) {
+		metadata = (AvbAtxPublicKeyMetadata *)(vbmeta_buf +
+			   sizeof(AvbVBMetaImageHeader) +
+			   vbmeta_header.authentication_data_block_size +
+			   vbmeta_header.public_key_metadata_offset);
+		/* Verify the PIK certificate. */
+		io_ret =
+			ops->read_rollback_index(ops,
+						 AVB_ATX_PIK_VERSION_LOCATION,
+						 &stored_rollback_index);
+		if (io_ret != AVB_IO_RESULT_OK) {
+			avb_error("Failed to read PIK minimum version.\n");
+			goto out;
+		}
+		/* PIK rollback index */
+		strncat(buffer, ",", 1);
+		sprintf(temp, "%lld", stored_rollback_index);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ":", 1);
+		sprintf(temp, "%lld", metadata->\
+			product_intermediate_key_certificate.\
+			signed_data.key_version);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ",", 1);
+		/* Verify the PSK certificate. */
+		io_ret =
+			ops->read_rollback_index(ops,
+						 AVB_ATX_PSK_VERSION_LOCATION,
+						 &stored_rollback_index);
+		if (io_ret != AVB_IO_RESULT_OK) {
+			avb_error("Failed to read PSK minimum version.\n");
+			goto out;
+		}
+		/* PSK rollback index */
+		sprintf(temp, "%lld", stored_rollback_index);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+		strncat(buffer, ":", 1);
+		sprintf(temp, "%lld", metadata->\
+			product_signing_key_certificate.\
+			signed_data.key_version);
+		strncat(buffer, temp, ROLLBACK_MAX_SIZE);
+	}
+
+	avb_ops_user_free(ops);
+	free(vbmeta_buf);
+
+	return 0;
+out:
+	avb_ops_user_free(ops);
+	free(vbmeta_buf);
+
+	return -1;
+}
+
+int avb_read_bootloader_locked_flag(uint8_t *flag)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_read_vbootkey_enable_flag(flag)) {
+		return -1;
+	}
+	return 0;
+#endif
+	return -1;
+}
+
+void avb_get_at_vboot_state(char *buf)
+{
+	char temp_buffer[30] = {0};
+	char temp_flag = 0;
+	char temp_data[3] = {0, 0, 0};
+	char crlf[3] = {'\r', '\n', 0};
+	char *lock_state = "bootloader-locked=";
+	char *btld_min_ver = "bootloader-min-versions=";
+	char *avb_perm_attr_set = "avb-perm-attr-set=";
+	char *avb_lock = "avb-locked=";
+	char *avb_unlock_dis = "avb-unlock-disabled=";
+	char *avb_min_ver = "avb-min-versions=";
+
+	strcat(buf, crlf);
+	if (avb_read_perm_attr_flag((uint8_t *)&temp_flag)) {
+		printf("Can not read perm_attr_flag!\n");
+		strcat(buf, avb_perm_attr_set);
+		strcat(buf, crlf);
+	} else {
+		temp_data[0] = temp_flag + 0x30;
+		strcat(buf, avb_perm_attr_set);
+		strcat(buf, temp_data);
+		strcat(buf, crlf);
+	}
+
+	if (avb_read_lock_state((uint8_t *)&temp_flag)) {
+		printf("Can not read lock state!\n");
+		strcat(buf, avb_lock);
+		strcat(buf, crlf);
+		strcat(buf, avb_unlock_dis);
+		strcat(buf, crlf);
+	} else {
+		temp_data[0] = (temp_flag & 0x1) + 0x30;
+		strcat(buf, avb_lock);
+		strcat(buf, temp_data);
+		strcat(buf, crlf);
+		temp_data[0] = ((temp_flag >> 1) & 0x1) + 0x30;
+		strcat(buf, avb_unlock_dis);
+		strcat(buf, temp_data);
+		strcat(buf, crlf);
+	}
+
+	if (avb_read_bootloader_locked_flag((uint8_t *)&temp_flag)) {
+		printf("Can not read bootloader locked flag!\n");
+		strcat(buf, lock_state);
+		strcat(buf, crlf);
+	} else {
+		temp_data[0] = temp_flag + 0x30;
+		strcat(buf, lock_state);
+		strcat(buf, temp_data);
+		strcat(buf, crlf);
+	}
+
+	if (!avb_read_all_rollback_index(temp_buffer)) {
+		strcat(buf, avb_min_ver);
+		strcat(buf, temp_buffer);
+		strcat(buf, crlf);
+	} else {
+		strcat(buf, avb_min_ver);
+		strcat(buf, crlf);
+	}
+	/* miniloader is not ready, bootloader-min-versions=-1 */
+	sprintf(temp_data,"%d",-1);
+	strcat(buf, btld_min_ver);
+	strcat(buf, temp_data);
+	strcat(buf, crlf);
 }

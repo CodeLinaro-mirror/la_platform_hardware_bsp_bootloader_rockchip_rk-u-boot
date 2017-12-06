@@ -238,4 +238,13 @@ int avb_close_optee_client(void);
  */
 int avb_write_attribute_hash(uint8_t *buf, uint8_t length);
 
+/**
+ * Get the avb vboot state
+ *
+ * @param buf    store the vboot state.
+ *
+ * @return 0 if the command succeeded, -1 if it failed
+ */
+void avb_get_at_vboot_state(char *buf);
+
 #endif
