@@ -694,8 +694,10 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	avb_version = avb_version_string();
 	printf("Android avb version is %s.\n", avb_version);
 	ops = avb_ops_user_new();
-	if (ops == NULL)
+	if (ops == NULL) {
 		printf("avb_ops_user_new() failed!\n");
+		goto fail;
+	}
 
 	if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
 		printf("Error determining whether device is unlocked.\n");
