@@ -684,7 +684,6 @@ void avb_get_at_vboot_state(char *buf)
 	char *avb_unlock_dis = "avb-unlock-disabled=";
 	char *avb_min_ver = "avb-min-versions=";
 
-	strcat(buf, crlf);
 	if (avb_read_perm_attr_flag((uint8_t *)&temp_flag)) {
 		printf("Can not read perm_attr_flag!\n");
 		strcat(buf, avb_perm_attr_set);
