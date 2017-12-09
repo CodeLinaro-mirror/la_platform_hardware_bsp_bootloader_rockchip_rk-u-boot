@@ -770,12 +770,12 @@ static void fb_getvar_single(char *cmd, char *response, bool is_var_all)
 			return;
 		}
 
-		if (!memcmp(part_name, "boot", 4) ||
-		    !memcmp(part_name, "system", 6) ||
-		    !memcmp(part_name, "vendor", 6) ||
-		    !memcmp(part_name, "vbmeta", 6) ||
-		    !memcmp(part_name, "oem", 3) ||
-		    !memcmp(part_name, "oem_bootloader", 14)) {
+		if (!strcmp(part_name, "boot") ||
+		    !strcmp(part_name, "system") ||
+		    !strcmp(part_name, "vendor") ||
+		    !strcmp(part_name, "vbmeta") ||
+		    !strcmp(part_name, "oem") ||
+		    !strcmp(part_name, "oem_bootloader")) {
 			strncat(response, "yes", chars_left);
 		} else {
 			if (!is_var_all)
