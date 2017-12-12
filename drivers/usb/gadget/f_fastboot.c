@@ -1048,6 +1048,7 @@ static void fb_getvar_all(char *cmd, char *resp)
 
 		case FB_HAS_SLOT: {
 			char *cmd = response;
+			uchar *ptr_tmp;
 
 			dev_desc = blk_get_dev("mmc", 0);
 			if (!dev_desc) {
@@ -1063,12 +1064,16 @@ static void fb_getvar_all(char *cmd, char *resp)
 						  &part_info) < 0) {
 					break;
 				} else {
+					ptr_tmp = part_info.name;
+					strsep((char **)&ptr_tmp, "_");
 					memset(resp, 0, FASTBOOT_RESPONSE_LEN);
 					snprintf(cmd, chars_left,
 						 "%s:%s",
 						 getvar_table[i].name,
 						 part_info.name);
 					fb_getvar_single(cmd, resp, true);
+					if (!strcmp(resp, "yes"))
+						p++;
 
 					snprintf(response, chars_left,
 						 "INFO%s:%s:%s",
