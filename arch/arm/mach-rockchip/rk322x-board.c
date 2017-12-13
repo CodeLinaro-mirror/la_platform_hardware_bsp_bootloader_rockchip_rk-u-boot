@@ -51,12 +51,29 @@ int fb_set_reboot_flag(void)
 	return 0;
 }
 
-#define FASTBOOT_KEY_GPIO 43 /* GPIO1_B3 */
+#ifndef FASTBOOT_KEY_GPIO
+#define FASTBOOT_KEY_GPIO 121 /* GPIO3_D1 */
+#endif
+#define CHECK_KEY_DEBOUNCE_TIME 10
+#define CHECK_KEY_MAX_COUNT 10
+#define FASTBOOT_KEY_PRESSED_ON 1
+#define FASTBOOT_KEY_PRESSED_OFF 0
+
 static int fastboot_key_pressed(void)
 {
+	int i = 0;
+	int val = 0;
+
 	gpio_request(FASTBOOT_KEY_GPIO, "fastboot_key");
 	gpio_direction_input(FASTBOOT_KEY_GPIO);
-	return !gpio_get_value(FASTBOOT_KEY_GPIO);
+	for (i = 0; i < CHECK_KEY_MAX_COUNT; i++) {
+		val += gpio_get_value(FASTBOOT_KEY_GPIO);
+		udelay(CHECK_KEY_DEBOUNCE_TIME);
+	}
+	if (val < CHECK_KEY_MAX_COUNT)
+		return FASTBOOT_KEY_PRESSED_ON;
+	else
+		return FASTBOOT_KEY_PRESSED_OFF;
 }
 #endif
 
