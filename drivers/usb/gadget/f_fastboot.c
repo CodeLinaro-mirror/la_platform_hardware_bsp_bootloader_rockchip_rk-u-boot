@@ -1366,6 +1366,7 @@ static void tx_handler_ul(struct usb_ep *ep, struct usb_request *req)
 
 	if (remain_size <= 0) {
 		fastboot_func->in_req->complete = fastboot_complete;
+		wakeup_thread();
 		fastboot_tx_write_str("OKAY");
 		printf("\nuploading of %d bytes finished\n", upload_bytes);
 		upload_bytes = 0;
@@ -1386,8 +1387,6 @@ static void tx_handler_ul(struct usb_ep *ep, struct usb_request *req)
 static void cb_upload(struct usb_ep *ep, struct usb_request *req)
 {
 	char response[FASTBOOT_RESPONSE_LEN];
-
-
 
 	printf("Starting upload of %d bytes\n", upload_size);
 
