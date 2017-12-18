@@ -55,8 +55,8 @@ bool avb_ab_data_verify_and_byteswap(const AvbABData* src, AvbABData* dest)
 	dest->crc32 = avb_be32toh(dest->crc32);
 
 	/* Ensure we don't attempt to access any fields if the major version
-	* is not supported.
-	*/
+	 * is not supported.
+	 */
 	if (dest->version_major > AVB_AB_MAJOR_VERSION) {
 		avb_error("No support for given major version.\n");
 		return false;
@@ -64,7 +64,7 @@ bool avb_ab_data_verify_and_byteswap(const AvbABData* src, AvbABData* dest)
 
 	/* Bail if CRC32 doesn't match. */
 	if (dest->crc32 !=
-		avb_crc32((const uint8_t*)dest, sizeof(AvbABData) - sizeof(uint32_t) - 1)) {
+		avb_crc32((const uint8_t*)dest, sizeof(AvbABData) - sizeof(uint32_t))) {
 		avb_error("CRC32 does not match.\n");
 		return false;
 	}
@@ -77,20 +77,20 @@ void avb_ab_data_update_crc_and_byteswap(const AvbABData* src,
 {
 	avb_memcpy(dest, src, sizeof(AvbABData));
 	dest->crc32 = avb_htobe32(
-		avb_crc32((const uint8_t*)dest, sizeof(AvbABData) - sizeof(uint32_t) - 1));
+		avb_crc32((const uint8_t*)dest, sizeof(AvbABData) - sizeof(uint32_t)));
 }
 
 void avb_ab_data_init(AvbABData *data)
 {
 	avb_memset(data, '\0', sizeof(AvbABData));
 	avb_memcpy(data->magic, AVB_AB_MAGIC, AVB_AB_MAGIC_LEN);
+	data->version_major = AVB_AB_MAJOR_VERSION;
+	data->version_minor = AVB_AB_MINOR_VERSION;
 	data->nb_slot = 2;
 	data->slot_suffix[0] = 'a';
 	data->slot_suffix[1] = 'b';
 	data->slot_suffix[2] = '\0';
 	data->slot_suffix[3] = '\0';
-	data->version_major = AVB_AB_MAJOR_VERSION;
-	data->version_minor = AVB_AB_MINOR_VERSION;
 	data->slots[0].priority = AVB_AB_MAX_PRIORITY;
 	data->slots[0].tries_remaining = AVB_AB_MAX_TRIES_REMAINING;
 	data->slots[0].successful_boot = 0;

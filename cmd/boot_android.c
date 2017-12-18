@@ -644,9 +644,10 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	AvbSlotVerifyFlags flags;
 	const char *requested_partitions[] = {"boot", "system", NULL};
 	char *command_line;
-	bool unlocked = true;
+	bool unlocked;
 	const char *mode_cmdline = NULL;
 	char root_data[70] = "root=PARTUUID=";
+	char *vboot_state = "androidboot.verifiedbootstate=";
 	char avb_root_data[2000] = {0};
 	size_t guid_buf_size = 37;
 	char guid_buf[37];
@@ -654,6 +655,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	char boot_slot_select[5];
 	struct android_bootloader_message data;
 	const char *fastboot_cmd = env_get("fastbootcmd");
+	AvbABFlowResult ab_result;
 
 	if (argc != 2)
 		return CMD_RET_USAGE;
@@ -667,7 +669,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 			return run_command(fastboot_cmd, CMD_FLAG_ENV);
 		} else {
 			printf("The fastbootcmd is NULL!\n");
-			return CMD_RET_SUCCESS;
+			goto fail;
 		}
 	} else if (!strcmp("boot-recovery", data.command)) {
 		printf("Enter boot-recovery!\n");
@@ -692,11 +694,23 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	avb_version = avb_version_string();
 	printf("Android avb version is %s.\n", avb_version);
 	ops = avb_ops_user_new();
-	if (ops == NULL)
+	if (ops == NULL) {
 		printf("avb_ops_user_new() failed!\n");
+		goto fail;
+	}
 
-	if (ops->read_is_device_unlocked(ops, &unlocked) != 0)
+	if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
 		printf("Error determining whether device is unlocked.\n");
+		unlocked = ANDROID_VBOOT_UNLOCK;
+		if (ops->write_is_device_unlocked(ops, &unlocked) != 0) {
+			printf("Can not write lock state!\n");
+			unlocked = ANDROID_VBOOT_LOCK;
+		}
+		if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
+			printf("Can not read lock state!\n");
+			unlocked = ANDROID_VBOOT_LOCK;
+		}
+	}
 
 	printf("read_is_device_unlocked() ops returned that device is %s\n",
 	       unlocked ? "UNLOCKED" : "LOCKED");
@@ -708,15 +722,27 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	verify_flag = argv[1][0];
 	if (verify_flag == 'v') {
 		debug("start with verify!\n");
-		if (avb_ab_flow(ops->ab_ops,
+		ab_result =
+		    avb_ab_flow(ops->ab_ops,
 				requested_partitions,
 				flags,
 				AVB_HASHTREE_ERROR_MODE_RESTART_AND_INVALIDATE,
-				&slot_data)) {
-			avb_slot_verify_data_free(slot_data);
-			avb_ops_user_free(ops);
+				&slot_data);
+		if ((ab_result != AVB_AB_FLOW_RESULT_OK) &&
+		    (ab_result !=
+		    AVB_AB_FLOW_RESULT_OK_WITH_VERIFICATION_ERROR)) {
 			printf("avb_ab_flow() error!\n");
-			return CMD_RET_FAILURE;
+			avb_ops_user_free(ops);
+			goto fail;
+		}
+
+		if (ab_result ==\
+		    AVB_AB_FLOW_RESULT_OK_WITH_VERIFICATION_ERROR) {
+			strcat(avb_root_data, vboot_state);
+			strcat(avb_root_data, "orange");
+		} else if (ab_result == AVB_AB_FLOW_RESULT_OK) {
+			strcat(avb_root_data, vboot_state);
+			strcat(avb_root_data, "green");
 		}
 
 		command_line = android_assemble_cmdline(slot_data->ab_suffix,
@@ -734,6 +760,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		       slot_data->loaded_partitions->data,
 		       slot_data->loaded_partitions->data_size);
 		android_bootloader_boot_kernel(load_address);
+		avb_ops_user_free(ops);
 	} else if (verify_flag == 'n') {
 		load_address = CONFIG_SYS_LOAD_ADDR;
 		avb_ab_slot_select(ops->ab_ops, boot_slot_select);
@@ -750,12 +777,43 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		strcat(root_data, " ");
 		strcat(root_data, command_line);
 		env_set("bootargs", root_data);
-		android_avb_boot_flow(boot_slot_select, load_address);
+		if (android_avb_boot_flow(boot_slot_select, load_address)) {
+			printf("Cannot boot the system, goto the fastboot!\n");
+			avb_ops_user_free(ops);
+			goto fail;
+		}
+		avb_ops_user_free(ops);
+	} else if (verify_flag == 'o') {
+		load_address = CONFIG_SYS_LOAD_ADDR;
+		strcat(slot_partition[1], requested_partitions[1]);
+		ops->get_unique_guid_for_partition(ops,
+						   slot_partition[1],
+						   guid_buf,
+						   guid_buf_size);
+		strcat(root_data, guid_buf);
+		command_line = android_assemble_cmdline(boot_slot_select,
+							mode_cmdline);
+		strcat(root_data, " ");
+		strcat(root_data, command_line);
+		env_set("bootargs", root_data);
+		if (android_boot_flow(load_address)) {
+			printf("Cannot boot the system, goto the fastboot!\n");
+			avb_ops_user_free(ops);
+			goto fail;
+		}
+		avb_ops_user_free(ops);
 	} else {
 		return CMD_RET_USAGE;
 	}
 
 	return CMD_RET_SUCCESS;
+fail:
+	if (fastboot_cmd == NULL) {
+		printf("fastboot_cmd is null, run default fastboot_cmd!\n");
+		fastboot_cmd = "fastboot usb 0";
+	}
+
+	return run_command(fastboot_cmd, CMD_FLAG_ENV);
 }
 
 static cmd_tbl_t cmd_avb[] = {

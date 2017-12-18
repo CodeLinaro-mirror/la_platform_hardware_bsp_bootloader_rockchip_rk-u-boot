@@ -62,53 +62,49 @@ typedef struct AvbABSlotData {
    * being the highest. The special value 0 is used to indicate the
    * slot is unbootable.
    */
-  uint8_t priority : 4;
+  uint8_t priority;
 
   /* Number of times left attempting to boot this slot ranging from 0
    * to AVB_AB_MAX_TRIES_REMAINING.
    */
-  uint8_t tries_remaining : 3;
+  uint8_t tries_remaining;
 
   /* Non-zero if this slot has booted successfully, 0 otherwise. */
-  uint8_t successful_boot : 1;
-    /* 1 if this slot is corrupted from a dm-verity corruption, 0 */
-    /* otherwise. */
-    uint8_t verity_corrupted : 1;
+  uint8_t successful_boot;
+
   /* Reserved for future use. */
-  uint8_t reserved : 7;
+  uint8_t reserved[1];
 } AVB_ATTR_PACKED AvbABSlotData;
 
 /* Struct used for recording A/B metadata.
  *
  * When serialized, data is stored in network byte-order.
  */
-typedef struct AvbABData
-{
-	/* NUL terminated active slot suffix. */
-	char slot_suffix[4];
-	/* Magic number used for identification - see AVB_AB_MAGIC. */
-	uint8_t magic[AVB_AB_MAGIC_LEN];
+typedef struct AvbABData {
+  /* Magic number used for identification - see AVB_AB_MAGIC. */
+  uint8_t magic[AVB_AB_MAGIC_LEN];
 
-	/* Version of on-disk struct - see AVB_AB_{MAJOR,MINOR}_VERSION. */
-	uint8_t version_major;
+  /* Version of on-disk struct - see AVB_AB_{MAJOR,MINOR}_VERSION. */
+  uint8_t version_major;
+  uint8_t version_minor;
 
-	/* Number of slots being managed. */
-	uint8_t nb_slot : 3;
-	/* Number of times left attempting to boot recovery. */
-	uint8_t recovery_tries_remaining : 3;
-	/* Padding to ensure |slots| field start eight bytes in. */
-	uint8_t reserved1[2];
+  /* Padding to ensure |slots| field start eight bytes in. */
+  uint8_t reserved1[2];
 
-	/* Per-slot metadata. */
-	AvbABSlotData slots[4];
+  /* Per-slot metadata. */
+  AvbABSlotData slots[2];
 
-	/* Reserved for future use. */
-	uint8_t reserved2[8];
-	//uint8_t reserved3[480];
+  /* Number of slots being managed. */
+  uint8_t nb_slot;
 
-	/* CRC32 of all 28 bytes preceding this field. */
-	uint32_t crc32;
-	uint8_t version_minor;
+  /* NUL terminated active slot suffix. */
+  char slot_suffix[4];
+
+  /* Reserved for future use. */
+  uint8_t reserved2[7];
+
+  /* CRC32 of all 28 bytes preceding this field. */
+  uint32_t crc32;
 } AVB_ATTR_PACKED AvbABData;
 
 /* Copies |src| to |dest|, byte-swapping fields in the

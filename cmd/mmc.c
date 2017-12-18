@@ -214,6 +214,16 @@ int init_rpmb(void)
 {
 	struct mmc *mmc;
 
+	if (curr_device < 0) {
+		if (get_mmc_num() > 0) {
+			debug("MMC device available\n");
+			curr_device = 0;
+		} else {
+			puts("No MMC device available\n");
+			return CMD_RET_FAILURE;
+		}
+	}
+
 	mmc = init_mmc_device(curr_device, false);
 	if (!mmc)
 		return CMD_RET_FAILURE;
@@ -284,6 +294,16 @@ int do_authenticatedwrite(struct s_rpmb *requestpackets)
 
 struct mmc *do_returnmmc(void)
 {
+	if (curr_device < 0) {
+		if (get_mmc_num() > 0) {
+			debug("MMC device available\n");
+			curr_device = 0;
+		} else {
+			puts("No MMC device available\n");
+			return NULL;
+		}
+	}
+
 	struct mmc *mmc = find_mmc_device(curr_device);
 
 	return mmc;

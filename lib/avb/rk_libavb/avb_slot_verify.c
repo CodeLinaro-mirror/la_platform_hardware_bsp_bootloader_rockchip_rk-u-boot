@@ -90,7 +90,7 @@ static AvbSlotVerifyResult load_and_verify_hash_partition(
 	uint8_t* digest;
 	size_t digest_len;
 	const char* found;
-	uint64_t image_size;
+	uint64_t image_size = 0;
 
 	if (!avb_hash_descriptor_validate_and_byteswap(
 		(const AvbHashDescriptor*)descriptor, &hash_desc)) {

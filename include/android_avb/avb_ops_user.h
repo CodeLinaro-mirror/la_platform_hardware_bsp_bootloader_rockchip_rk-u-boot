@@ -32,6 +32,9 @@
 #define PERM_ATTR_TOTAL_SIZE  1084
 #define VBOOT_KEY_HASH_SIZE   32
 
+#define ANDROID_VBOOT_LOCK 0
+#define ANDROID_VBOOT_UNLOCK 1
+
 /* Allocates an AvbOps instance suitable for use in Android userspace
  * on the device. Returns NULL on OOM.
  *
@@ -234,5 +237,23 @@ int avb_close_optee_client(void);
  * @return 0 if the command succeeded, -1 if it failed
  */
 int avb_write_attribute_hash(uint8_t *buf, uint8_t length);
+
+/**
+ * Get the avb vboot state
+ *
+ * @param buf    store the vboot state.
+ *
+ * @return 0 if the command succeeded, -1 if it failed
+ */
+void avb_get_at_vboot_state(char *buf);
+
+/**
+ * Get ab information from misc partition
+ *
+ * @param ab_data    the struct of ab information
+ *
+ * @return 0 if the command succeeded, -1 if it failed
+ */
+int avb_get_ab_info(AvbABData* ab_data);
 
 #endif
