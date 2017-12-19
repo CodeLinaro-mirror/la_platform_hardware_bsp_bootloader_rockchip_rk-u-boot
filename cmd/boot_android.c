@@ -14,6 +14,7 @@
 #include <bootm.h>
 #include <command.h>
 #include <android_bootloader_message.h>
+#include <android_avb/rk_avb_ops_user.h>
 
 static int do_boot_android(cmd_tbl_t *cmdtp, int flag, int argc,
 			   char * const argv[])
@@ -74,7 +75,7 @@ U_BOOT_CMD(
 	"      the partition table. This is commonly the \"misc\" partition.\n"
 );
 
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 static int bootloader_message_read(struct android_bootloader_message *data)
 {
 	AvbOps *ops;
@@ -720,7 +721,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		strcat(avb_root_data, slot_data->cmdline);
 		env_set("bootargs", avb_root_data);
 		load_address = CONFIG_SYS_LOAD_ADDR;
-		if (avb_close_optee_client())
+		if (rk_avb_close_optee_client())
 			printf("Can not close optee client!\n");
 
 		memcpy((uint8_t*)load_address,
@@ -730,7 +731,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		avb_ops_user_free(ops);
 	} else if (verify_flag == 'n') {
 		load_address = CONFIG_SYS_LOAD_ADDR;
-		avb_ab_slot_select(ops->ab_ops, boot_slot_select);
+		rk_avb_ab_slot_select(ops->ab_ops, boot_slot_select);
 		strcat(slot_partition[1], requested_partitions[1]);
 		strcat(slot_partition[1], boot_slot_select);
 		printf("%s\n", slot_partition[1]);

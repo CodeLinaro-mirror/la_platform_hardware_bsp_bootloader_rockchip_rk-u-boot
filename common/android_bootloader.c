@@ -7,6 +7,7 @@
 #include <android_bootloader.h>
 #include <android_bootloader_message.h>
 #include <android_avb/avb_ops_user.h>
+#include <android_avb/rk_avb_ops_user.h>
 
 #include <cli.h>
 #include <common.h>
@@ -187,8 +188,8 @@ static int android_bootloader_get_fdt(const char *part_name,
 
 	memset(&boot_part_info, 0, sizeof(boot_part_info));
 
-#ifdef CONFIG_AVB_LIBAVB_USER
-	if (avb_get_current_slot(slot_suffix)) {
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
+	if (rk_avb_get_current_slot(slot_suffix)) {
 		printf("ANDROID: Get Current Slot error.\n");
 		return -1;
 	}

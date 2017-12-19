@@ -272,6 +272,7 @@ source lib/avb/libavb/Kconfig
 source lib/avb/libavb_ab/Kconfig
 source lib/avb/libavb_atx/Kconfig
 source lib/avb/libavb_user/Kconfig
+source lib/avb/rk_avb_user/Kconfig
 source lib/optee_clientApi/Kconfig
 
 endmenu
