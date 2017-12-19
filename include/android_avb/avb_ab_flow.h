@@ -21,6 +21,7 @@
  * CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
  * SOFTWARE.
  */
+
 /*
 #if !defined(AVB_INSIDE_LIBAVB_AB_H) && !defined(AVB_COMPILATION)
 #error \
@@ -46,7 +47,7 @@ extern "C" {
 #define AVB_AB_MINOR_VERSION 0
 
 /* Size of AvbABData struct. */
-#define AVB_AB_DATA_SIZE 512
+#define AVB_AB_DATA_SIZE 32
 
 /* Maximum values for slot data */
 #define AVB_AB_MAX_PRIORITY 15
@@ -94,14 +95,8 @@ typedef struct AvbABData {
   /* Per-slot metadata. */
   AvbABSlotData slots[2];
 
-  /* Number of slots being managed. */
-  uint8_t nb_slot;
-
-  /* NUL terminated active slot suffix. */
-  char slot_suffix[4];
-
   /* Reserved for future use. */
-  uint8_t reserved2[7];
+  uint8_t reserved2[12];
 
   /* CRC32 of all 28 bytes preceding this field. */
   uint32_t crc32;
@@ -132,11 +127,6 @@ void avb_ab_data_init(AvbABData* data);
  * avb_ab_data_init() and then written to disk.
  */
 AvbIOResult avb_ab_data_read(AvbABOps* ab_ops, AvbABData* data);
-
-/* Load A/B metadata, like function avb_ab_data_read*/
-AvbIOResult load_metadata(AvbABOps* ab_ops,
-                                 AvbABData* ab_data,
-                                 AvbABData* ab_data_orig);
 
 /* Writes A/B metadata to the 'misc' partition using |ops|. This will
  * byteswap and update the CRC as needed. Returns AVB_IO_RESULT_OK on
@@ -234,8 +224,6 @@ AvbABFlowResult avb_ab_flow(AvbABOps* ab_ops,
                             AvbSlotVerifyFlags flags,
                             AvbHashtreeErrorMode hashtree_error_mode,
                             AvbSlotVerifyData** out_data);
-
-AvbABFlowResult avb_ab_slot_select(AvbABOps* ab_ops,char select_slot[]);
 
 /* Marks the slot with the given slot number as active. Returns
  * AVB_IO_RESULT_OK on success, error code otherwise.

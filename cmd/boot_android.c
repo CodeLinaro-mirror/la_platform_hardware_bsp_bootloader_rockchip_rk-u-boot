@@ -146,8 +146,7 @@ int do_avb_init_ab_metadata(cmd_tbl_t *cmdtp, int flag,
 		return CMD_RET_FAILURE;
 	}
 
-	ops->ab_ops->init_ab_metadata(&ab_data);
-	debug("init");
+	avb_ab_data_init(&ab_data);
 	if (ops->ab_ops->write_ab_metadata(ops->ab_ops, &ab_data) != 0) {
 		printf("do_avb_init_ab_metadata error!\n");
 		avb_ops_user_free(ops);
@@ -517,38 +516,6 @@ int do_avb_write(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	return CMD_RET_SUCCESS;
 }
 
-int do_avb_load_ab_metadata(cmd_tbl_t *cmdtp, int flag,
-			    int argc, char * const argv[])
-{
-	AvbOps *ops;
-	AvbABData ab_data, ab_data_orig;
-	char *data;
-	int i;
-
-	if (argc != 1)
-		return CMD_RET_USAGE;
-
-	ops = avb_ops_user_new();
-	if (ops == NULL) {
-		printf("avb_ops_user_new() failed!\n");
-		return CMD_RET_FAILURE;
-	}
-
-	if (load_metadata(ops->ab_ops, &ab_data, &ab_data_orig) != 0) {
-		printf("do_avb_write_ab_metadata error!\n");
-		avb_ops_user_free(ops);
-		return CMD_RET_FAILURE;
-	}
-
-	data = (char *)&ab_data;
-	for (i = 0; i < 33; i++)
-		printf("%d\n", data[i]);
-
-	avb_ops_user_free(ops);
-
-	return CMD_RET_SUCCESS;
-}
-
 int do_avb_read_ab_metadata(cmd_tbl_t *cmdtp, int flag,
 			    int argc, char * const argv[])
 {
@@ -839,7 +806,6 @@ static cmd_tbl_t cmd_avb[] = {
 			 do_avb_get_get_unique_guid_for_partition, "", ""),
 	U_BOOT_CMD_MKENT(read, 4, 1, do_avb_read, "", ""),
 	U_BOOT_CMD_MKENT(write, 4, 1, do_avb_write, "", ""),
-	U_BOOT_CMD_MKENT(loadabmisc, 1, 1, do_avb_load_ab_metadata, "", ""),
 	U_BOOT_CMD_MKENT(readabmisc, 1, 1, do_avb_read_ab_metadata, "", ""),
 	U_BOOT_CMD_MKENT(writeabmisc, 1, 1, do_avb_write_ab_metadata, "", ""),
 	U_BOOT_CMD_MKENT(verify, 3, 1, do_avb_verify_partition, "", ""),
@@ -882,7 +848,6 @@ U_BOOT_CMD(
 	"bootavb part_guid partitions_name\n"
 	"bootavb read partition offset_blk cnt\n"
 	"bootavb write partition offset_blk cnt\n"
-	"bootavb loadabmisc\n"
 	"bootavb readabmisc\n"
 	"bootavb writeabmisc\n"
 	"bootavb verify partition slot_cnt;partion name without '_a' or '_b'\n"

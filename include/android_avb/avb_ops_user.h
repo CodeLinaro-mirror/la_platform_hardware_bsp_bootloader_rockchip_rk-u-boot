@@ -28,12 +28,19 @@
 #include <android_avb/libavb.h>
 #include <android_avb/avb_ab_flow.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* rk used */
 #define PERM_ATTR_DIGEST_SIZE 32
 #define PERM_ATTR_TOTAL_SIZE  1084
 #define VBOOT_KEY_HASH_SIZE   32
-
 #define ANDROID_VBOOT_LOCK 0
 #define ANDROID_VBOOT_UNLOCK 1
+#define CURR_SLOT_NUM 2
+#define CURR_SYSTEM_SLOT_SUFFIX "ab"
+/********************************/
 
 /* Allocates an AvbOps instance suitable for use in Android userspace
  * on the device. Returns NULL on OOM.
@@ -66,6 +73,7 @@ AvbOps* avb_ops_user_new(void);
 /* Frees an AvbOps instance previously allocated with avb_ops_device_new(). */
 void avb_ops_user_free(AvbOps* ops);
 
+/* rk used */
 /**
  * Provided to fastboot to read how many slot in this system.
  *
@@ -264,4 +272,11 @@ int avb_get_ab_info(AvbABData* ab_data);
  * @return 0 if the partition has slot, -1 if not
  */
 int avb_get_part_has_slot_info(const char *base_name);
+
+AvbABFlowResult avb_ab_slot_select(AvbABOps* ab_ops,char select_slot[]);
+
+#ifdef __cplusplus
+}
 #endif
+
+#endif /* AVB_OPS_USER_H_ */
