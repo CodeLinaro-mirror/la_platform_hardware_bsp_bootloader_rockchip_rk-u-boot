@@ -256,4 +256,12 @@ void avb_get_at_vboot_state(char *buf);
  */
 int avb_get_ab_info(AvbABData* ab_data);
 
+/**
+ * Get the information whether the partition has slot
+ *
+ * @param the partition name
+ *
+ * @return 0 if the partition has slot, -1 if not
+ */
+int avb_get_part_has_slot_info(const char *base_name);
 #endif

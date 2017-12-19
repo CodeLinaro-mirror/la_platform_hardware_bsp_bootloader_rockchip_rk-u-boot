@@ -873,3 +873,40 @@ int avb_get_ab_info(AvbABData* ab_data)
 	avb_ops_user_free(ops);
 	return 0;
 }
+
+int avb_get_part_has_slot_info(const char *base_name)
+{
+       char *part_name;
+       int part_num;
+       size_t part_name_len;
+       disk_partition_t part_info;
+       const char *dev_iface = "mmc";
+       struct blk_desc *dev_desc;
+       int dev_num = 0;
+       const char *slot_suffix = "_a";
+
+       dev_desc = blk_get_dev(dev_iface, dev_num);
+       if (!dev_desc) {
+               printf("Could not find %s %d\n", dev_iface, dev_num);
+               return -1;
+       }
+
+       part_name_len = strlen(base_name) + 1;
+       if (slot_suffix)
+               part_name_len += strlen(slot_suffix);
+       part_name = malloc(part_name_len);
+       if (!part_name)
+               return -1;
+       strcpy(part_name, base_name);
+       if (slot_suffix)
+               strcat(part_name, slot_suffix);
+
+       part_num = part_get_info_by_name(dev_desc, part_name, &part_info);
+       if (part_num < 0) {
+               debug("Could not find partition \"%s\"\n", part_name);
+               part_num = -1;
+       }
+
+       free(part_name);
+       return part_num;
+}
