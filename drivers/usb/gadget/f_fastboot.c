@@ -600,8 +600,11 @@ static int fb_read_var(char *cmd, char *response,
 			fb_add_string(response, chars_left,
 				      (char *)part_info.type, NULL);
 		} else if (!strncmp("partition-size", cmd, 14)) {
-			fb_add_number(response, chars_left, "0x"LBAF"",
-				      (int)part_info.size);
+			uint64_t part_size;
+
+			part_size = (uint64_t)part_info.size;
+			snprintf(response, chars_left, "0x%llx",
+				 part_size * dev_desc->blksz);
 		}
 #else
 		fb_add_string(response, chars_left, "not implemented", NULL);
@@ -1094,12 +1097,15 @@ static void fb_getvar_all(void)
 							 part_info.name,
 							 resp_tmp);
 					} else {
+						uint64_t part_size;
+
+						part_size = (uint64_t)part_info.size;
 						snprintf(actual_resp,
 							 chars_left,
-							 "%s:%s:0x"LBAF"",
+							 "%s:%s:0x%llx",
 							 getvar_table[i].name.str,
 							 part_info.name,
-							 part_info.size);
+							 part_size * dev_desc->blksz);
 					}
 					fastboot_tx_write_str(response);
 				}
