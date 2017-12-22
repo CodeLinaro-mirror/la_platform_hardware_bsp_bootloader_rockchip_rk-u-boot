@@ -52,51 +52,14 @@
  * that expect bulk OUT requests to be divisible by maxpacket size.
  */
 
+#define SLEEP_COUNT 20000
+
 struct f_fastboot {
 	struct usb_function usb_function;
 
 	/* IN/OUT EP's and corresponding requests */
 	struct usb_ep *in_ep, *out_ep;
 	struct usb_request *in_req, *out_req;
-};
-
-static const struct {
-	const char *name;
-	fb_getvar_t var;
-} getvar_table[] = {
-	{ "version", FB_VERSION},
-	{ "version-bootloader", FB_BOOTLOADER_VERSION},
-	{ "version-baseband", FB_BASEBAND_VERSION},
-	{ "product", FB_PRODUCT},
-	{ "serialno", FB_SERIAL_NO},
-	{ "secure", FB_SECURE},
-	{ "max-download-size", FB_DWNLD_SIZE},
-	{ "logical-block-size", FB_BLK_SIZE},
-	{ "erase-block-size", FB_ERASE_SIZE},
-	{ "partition-type", FB_PART_TYPE},
-	{ "partition-size", FB_PART_SIZE},
-	{ "unlocked", FB_UNLOCKED},
-	{ "off-mode-charge", FB_OFF_MODE_CHARGE},
-	{ "battery-voltage", FB_BATT_VOLTAGE},
-	{ "variant", FB_VARIANT},
-	{ "battery-soc-ok", FB_BATT_SOC_OK},
-#ifdef CONFIG_AVB_LIBAVB_USER
-	/* Slots related */
-	{ "slot-count", FB_HAS_COUNT},
-	{ "has-slot", FB_HAS_SLOT},
-	{ "current-slot", FB_CURR_SLOT},
-	{ "slot-suffixes", FB_SLOT_SUFFIXES},
-	{ "slot-successful", FB_SLOT_SUCCESSFUL},
-	{ "slot-unbootable", FB_SLOT_UNBOOTABLE},
-	{ "slot-retry-count", FB_SLOT_RETRY_COUNT},
-#endif
-	/*
-	 * OEM specific :
-	 * Spec says names starting with lowercase letter are reserved.
-	 */
-	{ "at-attest-dh", FB_AT_DH},
-	{ "at-attest-uuid", FB_AT_UUID},
-	{ "at-vboot-state", FB_AT_VBST},
 };
 
 static inline struct f_fastboot *func_to_fastboot(struct usb_function *f)
@@ -235,7 +198,7 @@ static void busy_indicator(void)
 
 static int sleep_thread(void)
 {
-	int	rc = 0;
+	int rc = 0;
 	int i = 0, k = 0;
 
 	/* Wait until a signal arrives or we are woken up */
@@ -243,7 +206,7 @@ static int sleep_thread(void)
 		if (!intthread_wakeup_needed)
 			break;
 
-		if (++i == 20000) {
+		if (++i == SLEEP_COUNT) {
 			busy_indicator();
 			i = 0;
 			k++;
@@ -469,7 +432,12 @@ static int fastboot_tx_write(const char *buffer, unsigned int buffer_size)
 
 static int fastboot_tx_write_str(const char *buffer)
 {
-	sleep_thread();
+	int ret;
+
+	ret = sleep_thread();
+	if (ret < 0)
+		printf("warning: 0x%x, usb transmission is abnormal!\n", ret);
+
 	return fastboot_tx_write(buffer, strlen(buffer));
 }
 
@@ -503,244 +471,320 @@ static int strcmp_l1(const char *s1, const char *s2)
 	return strncmp(s1, s2, strlen(s1));
 }
 
-static int strcmp_l2(const char *s1, const char *s2)
-{
-	if (!s1 || !s2)
-		return -1;
-	return strncmp(s1, s2, strlen(s2));
-}
+struct name_string {
+	const char *str;
+	int expects_args;
+	char delim;
+};
 
-static void fb_getvar_single(char *cmd, char *response, bool is_var_all)
-{
-	const char *s;
-	size_t chars_left = FASTBOOT_RESPONSE_LEN;
+#define NAME_NO_ARGS(s)	{.str = s, .expects_args = 0}
+#define NAME_ARGS(s, d)	{.str = s, .expects_args = 1, .delim = d}
 
-	if (!is_var_all) {
-		strcpy(response, "OKAY");
-		chars_left = FASTBOOT_RESPONSE_LEN - strlen(response) - 1;
+static size_t name_check_match(const char *str, size_t len,
+			       const struct name_string *name)
+{
+	size_t str_len = strlen(name->str);
+
+	/* If name len is greater than input, return 0. */
+	if (str_len > len)
+		return 0;
+
+	/* If name str does not match input string, return 0. */
+	if (memcmp(name->str, str, str_len))
+		return 0;
+
+	if (name->expects_args) {
+		/* string should have space for delim */
+		if (len == str_len)
+			return 0;
+
+		/* Check delim match */
+		if (name->delim != str[str_len])
+			return 0;
+	} else {
+		/* Name str len should match input len */
+		if (str_len != len)
+			return 0;
 	}
 
-	if (!strcmp_l2("version", cmd)) {
-		strncat(response, FASTBOOT_VERSION, chars_left);
-	} else if (!strcmp_l2("version-bootloader", cmd)) {
-		strncat(response, U_BOOT_VERSION, chars_left);
-	} else if (!strcmp_l2("version-baseband", cmd)) {
-		strncat(response, "0.0", chars_left);
-	} else if (!strcmp_l1("product", cmd)) {
-		strncat(response, CONFIG_SYS_BOARD, chars_left);
-	} else if (!strcmp_l1("variant", cmd)) {
-		strncat(response, "userdebug", chars_left);
-	} else if (!strcmp_l1("secure", cmd)) {
-		strncat(response, "yes", chars_left);
-	} else if (!strcmp_l1("unlocked", cmd)) {
+	return str_len + name->expects_args;
+}
+
+static void fb_add_string(char *dst, size_t chars_left,
+			  const char *str, const char *args)
+{
+	if (str == NULL)
+		return;
+
+	int ret = snprintf(dst, chars_left, str, args);
+	if (ret < 0)
+		error("snprintf is error!");
+	return;
+}
+
+static void fb_add_number(char *dst, size_t chars_left,
+			  const char *format, size_t num)
+{
+	if (format == NULL)
+		return;
+
+	int ret = snprintf(dst, chars_left, format, num);
+	if (ret > chars_left)
+		error("snprintf is error!");
+	return;
+}
+
+static int fb_read_var(char *cmd, char *response,
+		       fb_getvar_t var, size_t chars_left)
+{
+	const char *s;
+	int ret = 0;
+
+	switch (var) {
+	case FB_VERSION:
+		fb_add_string(response, chars_left, FASTBOOT_VERSION, NULL);
+		break;
+	case FB_BOOTLOADER_VERSION:
+		fb_add_string(response, chars_left, U_BOOT_VERSION, NULL);
+		break;
+	case FB_BASEBAND_VERSION:
+		fb_add_string(response, chars_left, "N/A", NULL);
+		break;
+	case FB_PRODUCT:
+		fb_add_string(response, chars_left, CONFIG_SYS_BOARD, NULL);
+		break;
+	case FB_SERIAL_NO:
+		s = env_get("serial#");
+		if (s)
+			fb_add_string(response, chars_left, s, NULL);
+		else
+			ret = -1;
+		break;
+	case FB_SECURE:
+		fb_add_string(response, chars_left, "yes", NULL);
+		break;
+	case FB_VARIANT:
+		fb_add_string(response, chars_left, "userdebug", NULL);
+		break;
+	case FB_DWNLD_SIZE:
+		fb_add_number(response, chars_left, "0x%08x",
+			      CONFIG_FASTBOOT_BUF_SIZE);
+		break;
+	case FB_PART_SIZE:
+	case FB_PART_TYPE: {
+		disk_partition_t part_info;
+		struct blk_desc *dev_desc;
+		char *part_name = cmd;
+		int dev_num = 0;
+
+		cmd = strsep(&part_name, ":");
+		if (!cmd || !part_name) {
+			fb_add_string(response, chars_left,
+				      "argument Invalid!", NULL);
+			ret = -1;
+			break;
+		}
+
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+		dev_desc = blk_get_dev("mmc", dev_num);
+		if (!dev_desc) {
+			fb_add_string(response, chars_left,
+				      "block device not found", NULL);
+			ret = -1;
+		} else if (part_get_info_by_name(dev_desc, part_name,
+						 &part_info) < 0) {
+			fb_add_string(response, chars_left,
+				      "partition not found", NULL);
+			ret = -1;
+		} else if (!strncmp("partition-type", cmd, 14)) {
+			fb_add_string(response, chars_left,
+				      (char *)part_info.type, NULL);
+		} else if (!strncmp("partition-size", cmd, 14)) {
+			uint64_t part_size;
+
+			part_size = (uint64_t)part_info.size;
+			snprintf(response, chars_left, "0x%llx",
+				 part_size * dev_desc->blksz);
+		}
+#else
+		fb_add_string(response, chars_left, "not implemented", NULL);
+		ret = -1;
+#endif
+		break;
+	}
+	case FB_BLK_SIZE: {
+		struct blk_desc *dev_desc;
+
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+		dev_desc = blk_get_dev("mmc", 0);
+		if (!dev_desc) {
+			fb_add_string(response, chars_left,
+				      "block device not found", NULL);
+			ret = -1;
+		} else {
+			fb_add_number(response, chars_left,
+				      "0x%lu", dev_desc->blksz);
+		}
+#else
+		fb_add_string(response, chars_left, "not implemented", NULL);
+		ret = -1;
+#endif
+		break;
+	}
+	case FB_ERASE_SIZE: {
+		lbaint_t erase_grp_size;
+
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+		erase_grp_size = fb_mmc_get_erase_grp_size();
+		if (erase_grp_size < 0) {
+			fb_add_string(response, chars_left,
+				      "block device not found", NULL);
+			ret = -1;
+			break;
+		} else {
+			fb_add_number(response, chars_left, "0x"LBAF"",
+				      erase_grp_size);
+		}
+#else
+		fb_add_string(response, chars_left, "not implemented", NULL);
+		ret = -1;
+#endif
+		break;
+	}
+	case FB_UNLOCKED: {
 #ifdef CONFIG_AVB_LIBAVB_USER
 		uint8_t flash_lock_state;
 		flash_lock_state = 0;
+
 		if (avb_read_flash_lock_state(&flash_lock_state))
-			strncat(response, "yes", chars_left);
+			fb_add_string(response, chars_left, "yes", NULL);
 		else
-			strncat(response, "no", chars_left);
+			fb_add_string(response, chars_left, "no", NULL);
 #else
-		strncat(response, "not implemented", chars_left);
+		fb_add_string(response, chars_left, "not implemented", NULL);
+		ret = -1;
 #endif
-	} else if (!strcmp_l1("off-mode-charge", cmd)) {
+		break;
+	}
+	case  FB_OFF_MODE_CHARGE: {
 #ifdef CONFIG_DM_FUEL_GAUGE
 		bool charging = 0;
 		struct udevice *fg;
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
-			if (!is_var_all)
-				strncat(response, "0", chars_left);
-			else
-				strcpy(response, "0");
-			return;
+			fb_add_string(response, chars_left, "0", NULL);
+			ret = -1;
+			break;
 		}
 
 		charging = fuel_gauge_get_chrg_online(fg);
 		if (charging < 0) {
-			if (!is_var_all)
-				strncat(response, "0", chars_left);
-			else
-				strcpy(response, "0");
-			return;
+			fb_add_string(response, chars_left, "0", NULL);
+			ret = -1;
+			break;
 		} else {
-			strncat(response, "1", chars_left);
+			fb_add_string(response, chars_left, "1", NULL);
 		}
 #else
-		if (!is_var_all)
-			strncat(response, "0", chars_left);
-		else
-			strcpy(response, "0");
+		fb_add_string(response, chars_left, "0", NULL);
 #endif
-	} else if (!strcmp_l1("battery-voltage", cmd)) {
+		break;
+	}
+	case FB_BATT_VOLTAGE: {
 #ifdef CONFIG_DM_FUEL_GAUGE
 		int voltage = 0;
 		struct udevice *fg;
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
-			if (!is_var_all)
-				strncat(response, "0mv", chars_left);
-			else
-				strcpy(response, "0mv");
-			return;
+			fb_add_string(response, chars_left, "0mv", NULL);
+			ret = -1;
+			break;
 		}
 
 		voltage = fuel_gauge_get_voltage(fg);
 		if (voltage < 0)
 			voltage = 0;
-		snprintf(&response[4], chars_left, "%dmv", voltage);
+		fb_add_number(response, chars_left, "%dmv", voltage);
 #else
-		if (!is_var_all)
-			strncat(response, "0mv", chars_left);
-		else
-			strcpy(response, "0mv");
+		fb_add_string(response, chars_left, "0mv", NULL);
 #endif
-	} else if (!strcmp_l1("battery-soc-ok", cmd)) {
+		break;
+	}
+	case FB_BATT_SOC_OK: {
 #ifdef CONFIG_DM_FUEL_GAUGE
 		int soc = 0;
 		struct udevice *fg;
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
-			if (!is_var_all)
-				strncat(response, "no", chars_left);
-			else
-				strcpy(response, "no");
-			return;
+			fb_add_string(response, chars_left, "no", NULL);
+			ret = -1;
+			break;
 		}
 
 		soc = fuel_gauge_get_soc(fg);
 		if (soc < 0 || soc > 100) {
-			if (!is_var_all)
-				strncat(response, "no", chars_left);
-			else
-				strcpy(response, "no");
-			return;
+			fb_add_string(response, chars_left, "no", NULL);
+			ret = -1;
+			break;
 		} else {
-			strncat(response, "yes", chars_left);
-		}
-		snprintf(&response[4], chars_left, "%d", soc);
-#else
-		if (!is_var_all)
-			strncat(response, "no", chars_left);
-		else
-			strcpy(response, "no");
-#endif
-	} else if (!strcmp_l1("downloadsize", cmd) ||
-		   !strcmp_l1("max-download-size", cmd)) {
-		char str_num[12];
-
-		sprintf(str_num, "0x%08x", CONFIG_FASTBOOT_BUF_SIZE);
-		strncat(response, str_num, chars_left);
-	} else if (!strcmp_l1("serialno", cmd)) {
-		s = env_get("serial#");
-		if (s) {
-			strncat(response, s, chars_left);
-		} else {
-			if (!is_var_all)
-				strcpy(response, "FAILValue not set");
-			else
-				strcpy(response, "Value not set");
-		}
-	} else if (strncmp("at-attest-dh", cmd, 12) == 0) {
-#ifdef CONFIG_OPTEE_CLIENT
-		char dhbuf[ATTEST_DH_SIZE];
-		uint32_t dh_len = ATTEST_DH_SIZE;
-		uint32_t res = trusty_attest_dh((uint8_t *)dhbuf, &dh_len);
-
-		if (res) {
-			if (!is_var_all)
-				strcpy(response, "FAILdh not set");
-			else
-				strcpy(response, "dh not set");
-
-		} else {
-			strncat(response, dhbuf, chars_left);
+			fb_add_string(response, chars_left, "yes", NULL);
 		}
 #else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
+		fb_add_string(response, chars_left, "no", NULL);
 #endif
-	} else if (strncmp("at-attest-uuid", cmd, 14) == 0) {
-#ifdef CONFIG_OPTEE_CLIENT
-		char uuid[ATTEST_UUID_SIZE] = {0};
-		uint32_t uuid_len = ATTEST_UUID_SIZE;
-		uint32_t res = trusty_attest_uuid((uint8_t *)uuid, &uuid_len);
-		if (res) {
-			if (!is_var_all)
-				strcpy(response, "FAILuuid not set");
-			else
-				strcpy(response, "uuid not set");
-		} else {
-			strncat(response, uuid, chars_left);
-		}
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
-#endif
-	} else if (strncmp("at-vboot-state", cmd, 14) == 0) {
+		break;
+	}
 #ifdef CONFIG_AVB_LIBAVB_USER
-		char vboot_state[200] = {0};
-		char *p_vboot_state;
-
-		strcpy(response, "INFO");
-		avb_get_at_vboot_state(vboot_state);
-		p_vboot_state = vboot_state;
-		do {
-			cmd = strsep(&p_vboot_state, "\n");
-			if (strlen(cmd) > 0) {
-				memcpy(&response[4], cmd, chars_left);
-				fastboot_tx_write_str(response);
-			}
-		} while (strlen(cmd));
-		strcpy(response, "OKAYDone!");
-#else
-		strcpy(response, "FAILnot implemented");
-#endif
-	} else if (!strcmp_l1("slot-count", cmd)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+	case FB_HAS_COUNT: {
 		char slot_count[2];
 		char temp;
 
 		slot_count[1] = '\0';
-		avb_read_slot_count(&temp);
+		if (avb_read_slot_count(&temp) < 0) {
+			fb_add_number(response, chars_left, "%d", 0);
+			ret = -1;
+			break;
+		}
 		slot_count[0] = temp + 0x30;
-		strncat(response, slot_count, chars_left);
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
+		fb_add_string(response, chars_left, slot_count, NULL);
+		break;
+	}
+	case FB_HAS_SLOT: {
+		char *part_name = cmd;
+		int has_slot = -1;
+
+		cmd = strsep(&part_name, ":");
+		if (!cmd || !part_name) {
+			fb_add_string(response, chars_left,
+				      "argument Invalid!", NULL);
+			ret = -1;
+			break;
+		}
+
+		has_slot = avb_get_part_has_slot_info(part_name);
+		if (has_slot < 0)
+			fb_add_string(response, chars_left, "no", NULL);
 		else
-			strcpy(response, "not implemented");
-#endif
-	} else if (!strcmp_l1("current-slot", cmd)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+			fb_add_string(response, chars_left, "yes", NULL);
+		break;
+	}
+	case FB_CURR_SLOT: {
 		char slot_surrent[8] = {0};
 
 		if (!avb_get_current_slot(slot_surrent)) {
-			strncat(response, slot_surrent+1, chars_left);
+			fb_add_string(response, chars_left,
+				      slot_surrent + 1, NULL);
 		} else {
-			if (!is_var_all)
-				strcpy(response, "FAILgeterror");
-			else
-				strcpy(response, "geterror");
+			fb_add_string(response, chars_left, "get error", NULL);
+			ret = -1;
 		}
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
-#endif
-	} else if (!strcmp_l1("slot-suffixes", cmd)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		char slot_suffixes_temp[4];
-		char slot_suffixes[9];
+		break;
+	}
+	case FB_SLOT_SUFFIXES: {
+		char slot_suffixes_temp[4] = {0};
+		char slot_suffixes[9] = {0};
 		int slot_cnt = 0;
 
-		memset(slot_suffixes_temp, 0, 4);
-		memset(slot_suffixes, 0, 9);
 		avb_read_slot_suffixes(slot_suffixes_temp);
 		while (slot_suffixes_temp[slot_cnt] != '\0') {
 			slot_suffixes[slot_cnt * 2]
@@ -750,250 +794,268 @@ static void fb_getvar_single(char *cmd, char *response, bool is_var_all)
 		}
 
 		slot_suffixes[(slot_cnt - 1) * 2 + 1] = '\0';
-		strncat(response, slot_suffixes, chars_left);
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
-#endif
-	} else if (!strncmp("has-slot", cmd, 8)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		char *part_name = cmd;
+		fb_add_string(response, chars_left, slot_suffixes, NULL);
+		break;
+	}
+	case FB_SLOT_SUCCESSFUL:{
+		char *slot_name = cmd;
+		AvbABData ab_info;
 
-		cmd = strsep(&part_name, ":");
-		if (!cmd || !part_name) {
-			if (!is_var_all)
-				strcpy(response, "FAILargument Invalid!");
-			else
-				strcpy(response, "argument Invalid!");
-			return;
+		cmd = strsep(&slot_name, ":");
+		if (!cmd || !slot_name) {
+			fb_add_string(response, chars_left,
+				      "argument Invalid!", NULL);
+			ret = -1;
+			break;
 		}
 
-		if (!strcmp(part_name, "boot") ||
-		    !strcmp(part_name, "system") ||
-		    !strcmp(part_name, "vendor") ||
-		    !strcmp(part_name, "vbmeta") ||
-		    !strcmp(part_name, "oem") ||
-		    !strcmp(part_name, "oem_bootloader")) {
-			strncat(response, "yes", chars_left);
+		if (avb_get_ab_info(&ab_info) < 0) {
+			fb_add_string(response, chars_left,
+				      "get ab info failed!", NULL);
+			ret = -1;
+			break;
+		}
+
+		if (!strcmp(slot_name, "a")) {
+			if (ab_info.slots[0].successful_boot)
+				fb_add_string(response, chars_left,
+					      "yes", NULL);
+			else
+				fb_add_string(response, chars_left,
+					      "no", NULL);
+		} else if (!strcmp(slot_name, "b")) {
+			if (ab_info.slots[1].successful_boot)
+				fb_add_string(response, chars_left,
+					      "yes", NULL);
+			else
+				fb_add_string(response, chars_left,
+					      "no", NULL);
 		} else {
-			if (!is_var_all)
-				strcpy(response, "FAILno");
-			else
-				strcpy(response, "no");
+			fb_add_string(response, chars_left, "no", NULL);
 		}
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
-#endif
-	} else if (!strncmp("slot-unbootable", cmd, 15)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+		break;
+	}
+	case FB_SLOT_UNBOOTABLE: {
 		char *slot_name = cmd;
 		AvbABData ab_info;
 
 		cmd = strsep(&slot_name, ":");
 
 		if (!cmd || !slot_name) {
-			strcpy(response, "FAILargument Invalid!");
-			return;
+			fb_add_string(response, chars_left,
+				      "argument Invalid!", NULL);
+			ret = -1;
+			break;
 		}
 
 		if (avb_get_ab_info(&ab_info) < 0) {
-			strcpy(response, "FAILget ab info failed!");
-			return;
+			fb_add_string(response, chars_left,
+				      "get ab info failed!", NULL);
+			ret = -1;
+			break;
 		}
 
 		if (!strcmp(slot_name, "a")) {
 			if (!ab_info.slots[0].successful_boot &&
 			    !ab_info.slots[0].tries_remaining &&
 			    !ab_info.slots[0].priority)
-				strncat(response, "yes", chars_left);
+				fb_add_string(response, chars_left,
+					      "yes", NULL);
 			else
-				strncat(response, "no", chars_left);
+				fb_add_string(response, chars_left, "no", NULL);
 		} else if (!strcmp(slot_name, "b")) {
 			if (!ab_info.slots[1].successful_boot &&
 			    !ab_info.slots[1].tries_remaining &&
 			    !ab_info.slots[1].priority)
-				strncat(response, "yes", chars_left);
+				fb_add_string(response, chars_left,
+					      "yes", NULL);
 			else
-				strncat(response, "no", chars_left);
+				fb_add_string(response, chars_left, "no", NULL);
 		} else {
-				strcpy(response, "FAILno");
+				fb_add_string(response, chars_left, "no", NULL);
 		}
-#else
-		strcpy(response, "FAILnot implemented");
-#endif
-	} else if (!strncmp("slot-successful", cmd, 15)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+		break;
+	}
+	case FB_SLOT_RETRY_COUNT: {
 		char *slot_name = cmd;
 		AvbABData ab_info;
 
 		cmd = strsep(&slot_name, ":");
 		if (!cmd || !slot_name) {
-			strcpy(response, "FAILargument Invalid!");
-			return;
+			fb_add_string(response, chars_left,
+				      "argument Invalid!", NULL);
+			ret = -1;
+			break;
 		}
 
 		if (avb_get_ab_info(&ab_info) < 0) {
-			strncat(response, "FAILget ab info failed!",
-				chars_left);
-			return;
+			fb_add_string(response, chars_left,
+				      "get ab info failed!", NULL);
+			ret = -1;
+			break;
 		}
 
 		if (!strcmp(slot_name, "a")) {
-			if (ab_info.slots[0].successful_boot)
-				strncat(response, "yes", chars_left);
-			else
-				strncat(response, "no", chars_left);
+			fb_add_number(response, chars_left,
+				      "%d", ab_info.slots[0].tries_remaining);
 		} else if (!strcmp(slot_name, "b")) {
-			if (ab_info.slots[1].successful_boot)
-				strncat(response, "yes", chars_left);
-			else
-				strncat(response, "no", chars_left);
-		} else {
-			strcpy(response, "FAILno");
-		}
-#else
-		strcpy(response, "FAILnot implemented");
-#endif
-	} else if (!strncmp("slot-retry-count", cmd, 16)) {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		char *slot_name = cmd;
-		AvbABData ab_info;
+			fb_add_number(response, chars_left, "%d",
+				      ab_info.slots[1].tries_remaining);
 
-		cmd = strsep(&slot_name, ":");
-		if (!cmd || !slot_name) {
-			strcpy(response, "FAILargument Invalid!");
-			return;
-		}
-
-		if (avb_get_ab_info(&ab_info) < 0) {
-			strcpy(response, "FAILget ab info failed!");
-			return;
-		}
-
-		if (!strcmp(slot_name, "a")) {
-			snprintf(&response[4], chars_left, "%d",
-				 ab_info.slots[0].tries_remaining);
-		} else if (!strcmp(slot_name, "b")) {
-			snprintf(&response[4], chars_left, "%d",
-				 ab_info.slots[1].tries_remaining);
 		} else {
 			    strcpy(response, "FAILno");
 		}
-#else
-		strcpy(response, "FAILnot implemented");
+	}
 #endif
-	} else if (!strncmp("partition-type", cmd, 14) ||
-		   !strncmp("partition-size", cmd, 14)) {
-		disk_partition_t part_info;
-		struct blk_desc *dev_desc;
-		char *part_name = cmd;
-		char part_size_str[20];
-		int dev_num = 0;
-
-		cmd = strsep(&part_name, ":");
-		if (!cmd || !part_name) {
-			strcpy(response, "FAILargument Invalid!");
-			return;
-		}
-
-#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
-		dev_desc = blk_get_dev("mmc", dev_num);
-		if (!dev_desc) {
-			strcpy(response, "FAILblock device not found");
-		} else if (part_get_info_by_name(dev_desc, part_name, &part_info) < 0) {
-			strcpy(response, "FAILpartition not found");
-		} else if (!strncmp("partition-type", cmd, 14)) {
-			strncat(response, (char *)part_info.type, chars_left);
-		} else if (!strncmp("partition-size", cmd, 14)) {
-			sprintf(part_size_str, "0x%016x", (int)part_info.size);
-			strncat(response, part_size_str, chars_left);
-		}
-#else
-		strcpy(response, "FAILnot implemented");
-#endif
-	} else if (!strncmp("logical-block-size", cmd, 18)) {
-		struct blk_desc *dev_desc;
-
-#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
-		dev_desc = blk_get_dev("mmc", 0);
-		if (!dev_desc) {
-			if (!is_var_all)
-				strcpy(response, "FAILblock device not found");
-			else
-				strcpy(response, "block device not found");
+		break;
+	case FB_AT_DH: {
+#ifdef CONFIG_OPTEE_CLIENT
+		char dhbuf[8];
+		uint32_t dh_len = 8;
+		uint32_t res = trusty_attest_dh((uint8_t *)dhbuf, &dh_len);
+		if (res) {
+			fb_add_string(response, chars_left, "dh not set", NULL);
+			ret = -1;
+			break;
 		} else {
-			snprintf(&response[4], chars_left, "0x%lu",
-				 dev_desc->blksz);
+			fb_add_string(response, chars_left, dhbuf, NULL);
 		}
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
 #endif
-	} else if (!strncmp("erase-block-size", cmd, 16)) {
-		lbaint_t erase_grp_size;
-
-#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
-		erase_grp_size = fb_mmc_get_erase_grp_size();
-		if (erase_grp_size < 0) {
-			if (!is_var_all)
-				strcpy(response, "FAILblock device not found");
-			else
-				strcpy(response, "block device not found");
+		break;
+	}
+	case FB_AT_UUID: {
+#ifdef CONFIG_OPTEE_CLIENT
+		char uuid[32] = {0};
+		uint32_t uuid_len = 32;
+		uint32_t res = trusty_attest_uuid((uint8_t *)uuid, &uuid_len);
+		if (res) {
+			fb_add_string(response, chars_left, "dh not set", NULL);
+			ret = -1;
+			break;
 		} else {
-			if (!is_var_all)
-				snprintf(&response[4], chars_left, "0x"LBAF"",
-					 erase_grp_size);
-			else
-				snprintf(response, chars_left, "0x"LBAF"",
-					 erase_grp_size);
+			fb_add_string(response, chars_left, uuid, NULL);
 		}
-#else
-		if (!is_var_all)
-			strcpy(response, "FAILnot implemented");
-		else
-			strcpy(response, "not implemented");
 #endif
-	} else {
-		char *envstr;
+		break;
+	}
+	case FB_AT_VBST: {
+#ifdef CONFIG_AVB_LIBAVB_USER
+		char vbst[200] = {0};
+		char *p_vbst;
 
-		envstr = malloc(strlen("fastboot.") + strlen(cmd) + 1);
-		if (!envstr) {
-			if (!is_var_all)
-				strcpy(response, "FAILmalloc error");
-			else
-				strcpy(response, "malloc error");
-			return;
+		strcpy(response, "INFO");
+		avb_get_at_vboot_state(vbst);
+		p_vbst = vbst;
+		do {
+			cmd = strsep(&p_vbst, "\n");
+			if (strlen(cmd) > 0) {
+				memcpy(&response[4], cmd, chars_left);
+				fastboot_tx_write_str(response);
+			}
+		} while (strlen(cmd));
+#endif
+		break;
+	}
+	default: {
+			char *envstr;
+
+			envstr = malloc(strlen("fastboot.") + strlen(cmd) + 1);
+			if (!envstr) {
+				fb_add_string(response, chars_left,
+					      "malloc error", NULL);
+				ret = -1;
+				break;
+			}
+
+			sprintf(envstr, "fastboot.%s", cmd);
+			s = env_get(envstr);
+			if (s) {
+				strncat(response, s, chars_left);
+			} else {
+				printf("WARNING: unknown variable: %s\n", cmd);
+				fb_add_string(response, chars_left,
+					      "not implemented", NULL);
+			}
+
+			free(envstr);
+			break;
 		}
-
-		sprintf(envstr, "fastboot.%s", cmd);
-		s = env_get(envstr);
-		if (s) {
-			strncat(response, s, chars_left);
-		} else {
-			printf("WARNING: unknown variable: %s\n", cmd);
-			if (!is_var_all)
-				strcpy(response,
-				       "FAILVariable not implemented");
-			else
-				strcpy(response, "Variable not implemented");
-		}
-
-		free(envstr);
 	}
 
-	return;
+	return ret;
 }
 
-static void fb_getvar_all(char *cmd, char *resp)
+static const struct {
+	/*
+	 *any changes to this array require an update to the corresponding
+	 *enum in fastboot.h
+	 */
+	struct name_string name;
+	fb_getvar_t var;
+} getvar_table[] = {
+	{ NAME_NO_ARGS("version"), FB_VERSION},
+	{ NAME_NO_ARGS("version-bootloader"), FB_BOOTLOADER_VERSION},
+	{ NAME_NO_ARGS("version-baseband"), FB_BASEBAND_VERSION},
+	{ NAME_NO_ARGS("product"), FB_PRODUCT},
+	{ NAME_NO_ARGS("serialno"), FB_SERIAL_NO},
+	{ NAME_NO_ARGS("secure"), FB_SECURE},
+	{ NAME_NO_ARGS("max-download-size"), FB_DWNLD_SIZE},
+	{ NAME_NO_ARGS("logical-block-size"), FB_BLK_SIZE},
+	{ NAME_NO_ARGS("erase-block-size"), FB_ERASE_SIZE},
+	{ NAME_ARGS("partition-type", ':'), FB_PART_TYPE},
+	{ NAME_ARGS("partition-size", ':'), FB_PART_SIZE},
+	{ NAME_NO_ARGS("unlocked"), FB_UNLOCKED},
+	{ NAME_NO_ARGS("off-mode-charge"), FB_OFF_MODE_CHARGE},
+	{ NAME_NO_ARGS("battery-voltage"), FB_BATT_VOLTAGE},
+	{ NAME_NO_ARGS("variant"), FB_VARIANT},
+	{ NAME_NO_ARGS("battery-soc-ok"), FB_BATT_SOC_OK},
+#ifdef CONFIG_AVB_LIBAVB_USER
+	/* Slots related */
+	{ NAME_NO_ARGS("slot-count"), FB_HAS_COUNT},
+	{ NAME_ARGS("has-slot", ':'), FB_HAS_SLOT},
+	{ NAME_NO_ARGS("current-slot"), FB_CURR_SLOT},
+	{ NAME_NO_ARGS("slot-suffixes"), FB_SLOT_SUFFIXES},
+	{ NAME_ARGS("slot-successful", ':'), FB_SLOT_SUCCESSFUL},
+	{ NAME_ARGS("slot-unbootable", ':'), FB_SLOT_UNBOOTABLE},
+	{ NAME_ARGS("slot-retry-count", ':'), FB_SLOT_RETRY_COUNT},
+#endif
+	/*
+	 * OEM specific :
+	 * Spec says names starting with lowercase letter are reserved.
+	 */
+	{ NAME_NO_ARGS("at-attest-dh"), FB_AT_DH},
+	{ NAME_NO_ARGS("at-attest-uuid"), FB_AT_UUID},
+	{ NAME_NO_ARGS("at-vboot-state"), FB_AT_VBST},
+};
+
+static int fb_getvar_single(char *cmd, char *response, size_t chars_left)
+{
+	int i;
+	size_t match_len = 0;
+	size_t len = strlen(cmd);
+
+	for (i = 0; i < ARRAY_SIZE(getvar_table); i++) {
+		match_len = name_check_match(cmd, len, &getvar_table[i].name);
+		if (match_len)
+			break;
+	}
+
+	if (match_len == 0) {
+		fb_add_string(response, chars_left, "unknown variable", NULL);
+		return -1;
+	}
+
+	if (fb_read_var(cmd, response, getvar_table[i].var, chars_left) < 0)
+		return -1;
+
+	return 0;
+}
+
+static void fb_getvar_all(void)
 {
 	char response[FASTBOOT_RESPONSE_LEN] = {0};
+	char resp_tmp[FASTBOOT_RESPONSE_LEN] = {0};
+	char *actual_resp;
 	size_t chars_left;
 	int i, p;
 	disk_partition_t part_info;
@@ -1001,18 +1063,18 @@ static void fb_getvar_all(char *cmd, char *resp)
 
 	strcpy(response, "INFO");
 	chars_left = sizeof(response) - strlen(response) - 1;
+	actual_resp = response + strlen(response);
 
 	for (i = 0; i < ARRAY_SIZE(getvar_table); i++) {
-		memset(resp, 0, FASTBOOT_RESPONSE_LEN);
 		fb_getvar_t var = getvar_table[i].var;
 		switch (var) {
 		case FB_PART_TYPE:
 		case FB_PART_SIZE: {
 			dev_desc = blk_get_dev("mmc", 0);
 			if (!dev_desc) {
-				snprintf(&response[4], chars_left,
-					 "%s:block device not found",
-					 getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:block device not found",
+					      getvar_table[i].name.str);
 				fastboot_tx_write_str(response);
 				break;
 			}
@@ -1023,22 +1085,27 @@ static void fb_getvar_all(char *cmd, char *resp)
 					break;
 				} else {
 					if (var == FB_PART_TYPE) {
-						strncpy(resp,
+						fb_add_string(
+							resp_tmp,
+							FASTBOOT_RESPONSE_LEN,
 							(char *)part_info.type,
-							FASTBOOT_RESPONSE_LEN);
-						snprintf(&response[4],
+							NULL);
+						snprintf(actual_resp,
 							 chars_left,
 							 "%s:%s:%s",
-							 getvar_table[i].name,
+							 getvar_table[i].name.str,
 							 part_info.name,
-							 resp);
+							 resp_tmp);
 					} else {
-						snprintf(&response[4],
+						uint64_t part_size;
+
+						part_size = (uint64_t)part_info.size;
+						snprintf(actual_resp,
 							 chars_left,
-							 "%s:%s:0x"LBAF"",
-							 getvar_table[i].name,
+							 "%s:%s:0x%llx",
+							 getvar_table[i].name.str,
 							 part_info.name,
-							 part_info.size);
+							 part_size * dev_desc->blksz);
 					}
 					fastboot_tx_write_str(response);
 				}
@@ -1047,14 +1114,15 @@ static void fb_getvar_all(char *cmd, char *resp)
 		}
 
 		case FB_HAS_SLOT: {
-			char *cmd = response;
-			uchar *ptr_tmp;
+			uchar *ptr_name_tmp;
+			char c = '_';
+			int has_slot = -1;
 
 			dev_desc = blk_get_dev("mmc", 0);
 			if (!dev_desc) {
-				snprintf(&response[4], chars_left,
-					 "%s:block device not found",
-					 getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:block device not found",
+					      getvar_table[i].name.str);
 				fastboot_tx_write_str(response);
 				break;
 			}
@@ -1064,22 +1132,38 @@ static void fb_getvar_all(char *cmd, char *resp)
 						  &part_info) < 0) {
 					break;
 				} else {
-					ptr_tmp = part_info.name;
-					strsep((char **)&ptr_tmp, "_");
-					memset(resp, 0, FASTBOOT_RESPONSE_LEN);
-					snprintf(cmd, chars_left,
-						 "%s:%s",
-						 getvar_table[i].name,
-						 part_info.name);
-					fb_getvar_single(cmd, resp, true);
-					if (!strcmp(resp, "yes"))
-						p++;
+					ptr_name_tmp = (uchar *)strrchr(
+						(char *)part_info.name, c);
+					if (ptr_name_tmp &&
+					    part_info.name[ptr_name_tmp -
+						part_info.name + 2] == '\0')
+						fb_add_string(
+							resp_tmp,
+							ptr_name_tmp -
+							part_info.name + 1,
+							(char *)part_info.name,
+							NULL);
+					else
+						strcpy(resp_tmp,
+						       (char *)part_info.name);
 
-					snprintf(response, chars_left,
-						 "INFO%s:%s:%s",
-						 getvar_table[i].name,
-						 part_info.name,
-						 resp);
+					has_slot = avb_get_part_has_slot_info(
+						resp_tmp);
+					if (has_slot < 0) {
+						snprintf(actual_resp,
+							 chars_left,
+							 "%s:%s:no",
+							 getvar_table[i].name.str,
+							 resp_tmp);
+					} else {
+						snprintf(actual_resp,
+							 chars_left,
+							 "%s:%s:yes",
+							 getvar_table[i].name.str,
+							 resp_tmp);
+						p++;
+					}
+
 					fastboot_tx_write_str(response);
 				}
 			}
@@ -1091,31 +1175,37 @@ static void fb_getvar_all(char *cmd, char *resp)
 			AvbABData ab_info;
 
 			if (avb_get_ab_info(&ab_info) < 0) {
-				snprintf(&response[4], chars_left,
-					 "%s:get ab info failed!",
-					 getvar_table[i].name);
+				fb_add_string(actual_resp,
+					      chars_left,
+					      "%s:get ab info failed!",
+					      getvar_table[i].name.str);
 				fastboot_tx_write_str(response);
 				break;
 			}
 
 			if (ab_info.slots[0].successful_boot)
-				snprintf(&response[4], chars_left,
-					 "%s:a:yes", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:a:yes",
+					      getvar_table[i].name.str);
 			else
-				snprintf(&response[4], chars_left,
-					 "%s:a:no", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:a:no",
+					      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 
 			if (ab_info.slots[1].successful_boot)
-				snprintf(&response[4], chars_left,
-					 "%s:b:yes", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:b:yes",
+					      getvar_table[i].name.str);
 			else
-				snprintf(&response[4], chars_left,
-					 "%s:b:no", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:b:no",
+					      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 #else
-			snprintf(&response[4], chars_left,
-				 "%s:not find ab info!", getvar_table[i].name);
+			fb_add_string(actual_resp, chars_left,
+				      "%s:not find ab info!",
+				      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 #endif
 			break;
@@ -1126,9 +1216,9 @@ static void fb_getvar_all(char *cmd, char *resp)
 			AvbABData ab_info;
 
 			if (avb_get_ab_info(&ab_info) < 0) {
-				snprintf(&response[4], chars_left,
-					 "%s:get ab info failed!",
-					 getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:not find ab info!",
+					      getvar_table[i].name.str);
 				fastboot_tx_write_str(response);
 				break;
 			}
@@ -1136,25 +1226,31 @@ static void fb_getvar_all(char *cmd, char *resp)
 			if (!ab_info.slots[0].successful_boot &&
 			    !ab_info.slots[0].tries_remaining &&
 			    !ab_info.slots[0].priority)
-				snprintf(&response[4], chars_left,
-					 "%s:a:yes", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:a:yes",
+					      getvar_table[i].name.str);
 			else
-				snprintf(&response[4], chars_left,
-					 "%s:a:no", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:a:no",
+					      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 
 			if (!ab_info.slots[1].successful_boot &&
 			    !ab_info.slots[1].tries_remaining &&
-			    !ab_info.slots[0].priority)
-				snprintf(&response[4], chars_left,
-					 "%s:b:yes", getvar_table[i].name);
+			    !ab_info.slots[1].priority)
+				fb_add_string(actual_resp, chars_left,
+					      "%s:b:yes",
+					      getvar_table[i].name.str);
 			else
-				snprintf(&response[4], chars_left,
-					 "%s:b:no", getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:b:no",
+					      getvar_table[i].name.str);
+
 			fastboot_tx_write_str(response);
 #else
-			snprintf(&response[4], chars_left,
-				 "%s:not find ab info!", getvar_table[i].name);
+			fb_add_string(actual_resp, chars_left,
+				      "%s:not find ab info!",
+				      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 #endif
 			break;
@@ -1165,25 +1261,25 @@ static void fb_getvar_all(char *cmd, char *resp)
 			AvbABData ab_info;
 
 			if (avb_get_ab_info(&ab_info) < 0) {
-				snprintf(&response[4], chars_left,
-					 "%s:get ab info failed!",
-					 getvar_table[i].name);
+				fb_add_string(actual_resp, chars_left,
+					      "%s:not find ab info!",
+					      getvar_table[i].name.str);
 				fastboot_tx_write_str(response);
 				break;
 			}
 
-			snprintf(&response[4], chars_left, "%s:a:%d",
-				 getvar_table[i].name,
+			snprintf(actual_resp, chars_left, "%s:a:%d",
+				 getvar_table[i].name.str,
 				 ab_info.slots[1].tries_remaining);
 			fastboot_tx_write_str(response);
-			snprintf(&response[4], chars_left, "%s:b:%d",
-				 getvar_table[i].name,
+			snprintf(actual_resp, chars_left, "%s:b:%d",
+				 getvar_table[i].name.str,
 				 ab_info.slots[1].tries_remaining);
 			fastboot_tx_write_str(response);
 #else
-			snprintf(&response[4], chars_left,
-				 "%s:not find ab info!",
-				 getvar_table[i].name);
+			fb_add_string(actual_resp, chars_left,
+				      "%s:not find ab info!",
+				      getvar_table[i].name.str);
 			fastboot_tx_write_str(response);
 #endif
 			break;
@@ -1191,14 +1287,12 @@ static void fb_getvar_all(char *cmd, char *resp)
 
 		case FB_AT_VBST:
 			break;
-
 		default:
-			fb_getvar_single((char *)getvar_table[i].name,
-					 resp, true);
-			snprintf(&response[4], chars_left, "%s:%s",
-				 getvar_table[i].name, resp);
+			fb_getvar_single((char *)getvar_table[i].name.str,
+					 resp_tmp, FASTBOOT_RESPONSE_LEN);
+			snprintf(actual_resp, chars_left, "%s:%s",
+				 getvar_table[i].name.str, resp_tmp);
 			fastboot_tx_write_str(response);
-			break;
 		}
 	}
 }
@@ -1209,6 +1303,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 	char response[FASTBOOT_RESPONSE_LEN] = {0};
 	const char *str_read_all = "all";
 	size_t len = 0;
+	size_t chars_left;
 
 	strsep(&cmd, ":");
 	if (!cmd) {
@@ -1220,10 +1315,19 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 	len = strlen(cmd);
 	if ((len == strlen(str_read_all)) &&
 	    (strncmp(cmd, str_read_all, len) == 0)) {
-		fb_getvar_all(cmd, response);
+		fb_getvar_all();
 		fastboot_tx_write_str("OKAYDone!");
 	} else {
-		fb_getvar_single(cmd, response, false);
+		strcpy(response, "OKAY");
+		chars_left = sizeof(response) - strlen(response) - 1;
+
+		if (fb_getvar_single(cmd, &response[strlen(response)],
+				     chars_left) < 0) {
+			strcpy(cmd, "FAIL");
+			strncat(cmd, &response[strlen(response)], chars_left);
+			fastboot_tx_write_str(cmd);
+			return;
+		}
 		fastboot_tx_write_str(response);
 	}
 
