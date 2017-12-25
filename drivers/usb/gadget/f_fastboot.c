@@ -910,8 +910,8 @@ static int fb_read_var(char *cmd, char *response,
 		break;
 	case FB_AT_DH: {
 #ifdef CONFIG_OPTEE_CLIENT
-		char dhbuf[8];
-		uint32_t dh_len = 8;
+		char dhbuf[ATTEST_DH_SIZE];
+		uint32_t dh_len = ATTEST_DH_SIZE;
 		uint32_t res = trusty_attest_dh((uint8_t *)dhbuf, &dh_len);
 		if (res) {
 			fb_add_string(response, chars_left, "dh not set", NULL);
@@ -925,8 +925,8 @@ static int fb_read_var(char *cmd, char *response,
 	}
 	case FB_AT_UUID: {
 #ifdef CONFIG_OPTEE_CLIENT
-		char uuid[32] = {0};
-		uint32_t uuid_len = 32;
+		char uuid[ATTEST_UUID_SIZE] = {0};
+		uint32_t uuid_len = ATTEST_UUID_SIZE;
 		uint32_t res = trusty_attest_uuid((uint8_t *)uuid, &uuid_len);
 		if (res) {
 			fb_add_string(response, chars_left, "dh not set", NULL);
