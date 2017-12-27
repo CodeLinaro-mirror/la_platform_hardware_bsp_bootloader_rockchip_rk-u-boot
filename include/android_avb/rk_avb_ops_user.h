@@ -13,7 +13,7 @@ extern "C" {
 
 /* rk used */
 #define PERM_ATTR_DIGEST_SIZE 32
-#define PERM_ATTR_TOTAL_SIZE  1084
+#define PERM_ATTR_TOTAL_SIZE  1052
 #define VBOOT_KEY_HASH_SIZE   32
 #define ANDROID_VBOOT_LOCK 0
 #define ANDROID_VBOOT_UNLOCK 1
@@ -23,6 +23,8 @@ extern "C" {
 #define ROLLBACK_MAX_SIZE 20
 #define LOCK_MASK 0x1
 #define UNLOCK_DISABLE_MASK 0x2
+#define VBOOT_STATE_SIZE    300
+#define PERM_ATTR_SUCCESS_FLAG 1
 
 /**
  * Provided to fastboot to read how many slot in this system.

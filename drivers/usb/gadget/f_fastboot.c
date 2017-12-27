@@ -20,6 +20,7 @@
 #include <linux/usb/gadget.h>
 #include <linux/usb/composite.h>
 #include <linux/compiler.h>
+#include <u-boot/sha256.h>
 #include <version.h>
 #include <g_dnl.h>
 #include <android_avb/avb_ops_user.h>
@@ -1750,30 +1751,47 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #endif
 	} else if (strncmp("fuse at-perm-attr", cmd + 4, 16) == 0) {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
+		sha256_context ctx;
+		uint8_t digest[SHA256_SUM_LEN] = {0};
+		uint8_t flag;
+
 		if (PERM_ATTR_TOTAL_SIZE != download_bytes) {
 			printf("Permanent attribute size is not equal!\n");
 			fastboot_tx_write_str("FAIL");
 			return;
 		}
 
+		if (rk_avb_read_perm_attr_flag(&flag)) {
+			printf("rk_avb_read_perm_attr_flag error!\n");
+			fastboot_tx_write_str("FAIL");
+			return;
+		}
+
+		if (flag == PERM_ATTR_SUCCESS_FLAG) {
+			printf("The device perm attr has been programed!\n");
+			fastboot_tx_write_str("FAIL");
+			return;
+		}
+
 		if (rk_avb_write_permanent_attributes((uint8_t *)
-					       CONFIG_FASTBOOT_BUF_ADDR,
-					       download_bytes
-					       - PERM_ATTR_DIGEST_SIZE)) {
+						      CONFIG_FASTBOOT_BUF_ADDR,
+						      download_bytes)) {
 			fastboot_tx_write_str("FAIL");
 			return;
 		}
 
-		if (rk_avb_write_attribute_hash((uint8_t *)
-					     (CONFIG_FASTBOOT_BUF_ADDR
-					     + download_bytes
-					     - PERM_ATTR_DIGEST_SIZE),
-					     PERM_ATTR_DIGEST_SIZE)) {
+		sha256_starts(&ctx);
+		sha256_update(&ctx, (const uint8_t *)CONFIG_FASTBOOT_BUF_ADDR,
+			      PERM_ATTR_TOTAL_SIZE);
+		sha256_finish(&ctx, digest);
+
+		if (rk_avb_write_attribute_hash((uint8_t *)digest,
+						SHA256_SUM_LEN)) {
 			fastboot_tx_write_str("FAIL");
 			return;
 		}
 
-		if (rk_avb_write_perm_attr_flag(1)) {
+		if (rk_avb_write_perm_attr_flag(PERM_ATTR_SUCCESS_FLAG)) {
 			fastboot_tx_write_str("FAIL");
 			return;
 		}
