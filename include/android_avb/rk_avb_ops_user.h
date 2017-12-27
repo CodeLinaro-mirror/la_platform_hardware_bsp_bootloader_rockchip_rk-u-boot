@@ -21,6 +21,8 @@ extern "C" {
 #define CURR_SYSTEM_SLOT_SUFFIX "ab"
 #define VBMETA_MAX_SIZE 65536
 #define ROLLBACK_MAX_SIZE 20
+#define LOCK_MASK 0x1
+#define UNLOCK_DISABLE_MASK 0x2
 
 /**
  * Provided to fastboot to read how many slot in this system.

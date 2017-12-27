@@ -530,8 +530,11 @@ void rk_avb_get_at_vboot_state(char *buf)
 {
 	char temp_buffer[150] = {0};
 	char temp_flag = 0;
-	char temp_data[3] = {0, 0, 0};
-	char crlf[3] = {'\r', '\n', 0};
+	char crlf[2] = {'\n', 0};
+	char *lock_val = NULL;
+	char *unlocK_dis_val = NULL;
+	char *perm_attr_flag = NULL;
+	char *bootloader_locked_flag = NULL;
 	char *lock_state = "bootloader-locked=";
 	char *btld_min_ver = "bootloader-min-versions=";
 	char *avb_perm_attr_set = "avb-perm-attr-set=";
@@ -541,56 +544,37 @@ void rk_avb_get_at_vboot_state(char *buf)
 
 	if (rk_avb_read_perm_attr_flag((uint8_t *)&temp_flag)) {
 		printf("Can not read perm_attr_flag!\n");
-		strncat(buf, avb_perm_attr_set, strlen(avb_perm_attr_set));
-		strncat(buf, crlf, strlen(crlf));
+		perm_attr_flag = "";
 	} else {
-		temp_data[0] = temp_flag + 0x30;
-		strncat(buf, avb_perm_attr_set, strlen(avb_perm_attr_set));
-		strncat(buf, temp_data, strlen(temp_data));
-		strncat(buf, crlf, strlen(crlf));
+		perm_attr_flag = temp_flag ? "1" : "0";
 	}
+	sprintf(buf, "%s%s%s%s", buf, avb_perm_attr_set, perm_attr_flag, crlf);
 
 	if (rk_avb_read_lock_state((uint8_t *)&temp_flag)) {
 		printf("Can not read lock state!\n");
-		strncat(buf, avb_lock, strlen(avb_lock));
-		strncat(buf, crlf, strlen(crlf));
-		strncat(buf, avb_unlock_dis, strlen(avb_unlock_dis));
-		strncat(buf, crlf, strlen(crlf));
+		lock_val = "";
+		unlocK_dis_val = "";
 	} else {
-		temp_data[0] = (temp_flag & 0x1) + 0x30;
-		strncat(buf, avb_lock, strlen(avb_lock));
-		strncat(buf, temp_data, strlen(temp_data));
-		strncat(buf, crlf, strlen(crlf));
-		temp_data[0] = ((temp_flag >> 1) & 0x1) + 0x30;
-		strncat(buf, avb_unlock_dis, strlen(avb_unlock_dis));
-		strncat(buf, temp_data, strlen(temp_data));
-		strncat(buf, crlf, strlen(crlf));
+		lock_val = (temp_flag & LOCK_MASK) ? "0" : "1";
+		unlocK_dis_val = (temp_flag & UNLOCK_DISABLE_MASK) ? "1" : "0";
 	}
+	sprintf(buf, "%s%s%s%s%s%s%s", buf, avb_lock, lock_val, crlf,
+		avb_unlock_dis, unlocK_dis_val, crlf);
 
 	if (rk_avb_read_bootloader_locked_flag((uint8_t *)&temp_flag)) {
 		printf("Can not read bootloader locked flag!\n");
-		strncat(buf, lock_state, strlen(lock_state));
-		strncat(buf, crlf, strlen(crlf));
+		bootloader_locked_flag = "";
 	} else {
-		temp_data[0] = temp_flag + 0x30;
-		strncat(buf, lock_state, strlen(lock_state));
-		strncat(buf, temp_data, strlen(temp_data));
-		strncat(buf, crlf, strlen(crlf));
+		bootloader_locked_flag = temp_flag ? "1" : "0";
 	}
+	sprintf(buf, "%s%s%s%s", buf, lock_state, bootloader_locked_flag, crlf);
 
-	if (!rk_avb_read_all_rollback_index(temp_buffer)) {
-		strncat(buf, avb_min_ver, strlen(avb_min_ver));
-		strncat(buf, temp_data, strlen(temp_data));
-		strncat(buf, crlf, strlen(crlf));
-	} else {
-		strncat(buf, avb_min_ver, strlen(avb_min_ver));
-		strncat(buf, crlf, strlen(crlf));
-	}
+	if (rk_avb_read_all_rollback_index(temp_buffer))
+		printf("Can not avb_min_ver!\n");
+	sprintf(buf, "%s%s%s%s", buf, avb_min_ver, temp_buffer, crlf);
+
 	/* miniloader is not ready, bootloader-min-versions=-1 */
-	sprintf(temp_data,"%d",-1);
-	strncat(buf, btld_min_ver, strlen(btld_min_ver));
-	strncat(buf, temp_data, strlen(temp_data));
-	strncat(buf, crlf, strlen(crlf));
+	sprintf(buf, "%s%s%d%s", buf, btld_min_ver, -1, crlf);
 }
 
 int rk_avb_get_ab_info(AvbABData* ab_data)
