@@ -25,6 +25,8 @@ extern "C" {
 #define UNLOCK_DISABLE_MASK 0x2
 #define VBOOT_STATE_SIZE    300
 #define PERM_ATTR_SUCCESS_FLAG 1
+/* soc-v use the rsa2048 */
+#define VBOOT_KEY_SIZE   256
 
 /**
  * Provided to fastboot to read how many slot in this system.

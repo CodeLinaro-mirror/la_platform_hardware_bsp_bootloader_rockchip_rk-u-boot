@@ -1802,14 +1802,22 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #endif
 	} else if (strncmp("fuse at-bootloader-vboot-key", cmd + 4, 27) == 0) {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
+		sha256_context ctx;
+		uint8_t digest[SHA256_SUM_LEN];
+
 		if (download_bytes != VBOOT_KEY_HASH_SIZE) {
 			fastboot_tx_write_str("FAIL");
 			printf("The vboot key size error!\n");
+			return;
 		}
 
-		if (rk_avb_write_vbootkey_hash((uint8_t *)
-					    CONFIG_FASTBOOT_BUF_ADDR,
-					    VBOOT_KEY_HASH_SIZE)) {
+		sha256_starts(&ctx);
+		sha256_update(&ctx, (const uint8_t *)CONFIG_FASTBOOT_BUF_ADDR,
+			      VBOOT_KEY_SIZE);
+		sha256_finish(&ctx, digest);
+
+		if (rk_avb_write_vbootkey_hash((uint8_t *)digest,
+					       SHA256_SUM_LEN)) {
 			fastboot_tx_write_str("FAIL");
 			return;
 		}
