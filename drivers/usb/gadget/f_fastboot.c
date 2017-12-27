@@ -942,7 +942,7 @@ static int fb_read_var(char *cmd, char *response,
 	}
 	case FB_AT_VBST: {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
-		char vbst[200] = {0};
+		char vbst[VBOOT_STATE_SIZE] = {0};
 		char *p_vbst;
 
 		strcpy(response, "INFO");
