@@ -171,7 +171,7 @@ static int android_bootloader_get_fdt(const char *part_name,
 	disk_partition_t boot_part_info;
 	char *fdt_addr = NULL;
 	char slot_suffix[5] = {0};
-	char dev_part[3] = {0};
+	char dev_part[4] = {0};
 	loff_t bytes = 0;
 	loff_t pos = 0;
 	loff_t len_read;
