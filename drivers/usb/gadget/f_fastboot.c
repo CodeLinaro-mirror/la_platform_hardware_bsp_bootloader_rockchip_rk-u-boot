@@ -23,6 +23,7 @@
 #include <u-boot/sha256.h>
 #include <version.h>
 #include <g_dnl.h>
+#include <fs.h>
 #include <android_avb/avb_ops_user.h>
 #include <android_avb/rk_avb_ops_user.h>
 #include <dm/uclass.h>
@@ -55,6 +56,8 @@
  */
 
 #define SLEEP_COUNT 20000
+
+#define PARTITON_TYPE_STRINGS "partition-type"
 
 struct f_fastboot {
 	struct usb_function usb_function;
@@ -536,6 +539,23 @@ static void fb_add_number(char *dst, size_t chars_left,
 	return;
 }
 
+#define MAX_PART_NUM_STR_SIZE 4
+static int fb_get_fstype(const char *ifname, const int part_num,
+		const char **fs_type)
+{
+	char part_num_str[MAX_PART_NUM_STR_SIZE] = {0};
+
+	snprintf(part_num_str, ARRAY_SIZE(part_num_str), ":%x", part_num);
+
+	if (fs_set_blk_dev(ifname, part_num_str, FS_TYPE_ANY))
+		return -1;
+
+	if (fs_get_fstype(fs_type))
+		return -1;
+
+	return 0;
+}
+
 static int fb_read_var(char *cmd, char *response,
 		       fb_getvar_t var, size_t chars_left)
 {
@@ -578,6 +598,8 @@ static int fb_read_var(char *cmd, char *response,
 		struct blk_desc *dev_desc;
 		char *part_name = cmd;
 		int dev_num = 0;
+		int part_num = -1;
+		const char *fs_type = NULL;
 
 		cmd = strsep(&part_name, ":");
 		if (!cmd || !part_name) {
@@ -593,14 +615,24 @@ static int fb_read_var(char *cmd, char *response,
 			fb_add_string(response, chars_left,
 				      "block device not found", NULL);
 			ret = -1;
-		} else if (part_get_info_by_name(dev_desc, part_name,
-						 &part_info) < 0) {
+			break;
+		}
+
+		part_num = part_get_info_by_name(dev_desc, part_name,
+				&part_info);
+		if (part_num < 0) {
 			fb_add_string(response, chars_left,
 				      "partition not found", NULL);
 			ret = -1;
-		} else if (!strncmp("partition-type", cmd, 14)) {
-			fb_add_string(response, chars_left,
-				      (char *)part_info.type, NULL);
+		} else if (!strncmp(PARTITON_TYPE_STRINGS, cmd,
+					strlen(PARTITON_TYPE_STRINGS))) {
+			if (fb_get_fstype("mmc", part_num, &fs_type)) {
+				fb_add_string(response, chars_left,
+					      (char *)part_info.type, NULL);
+			} else {
+				fb_add_string(response, chars_left,
+					      fs_type, NULL);
+			}
 		} else if (!strncmp("partition-size", cmd, 14)) {
 			uint64_t part_size;
 
@@ -1072,6 +1104,8 @@ static void fb_getvar_all(void)
 		switch (var) {
 		case FB_PART_TYPE:
 		case FB_PART_SIZE: {
+			const char *fs_type = NULL;
+
 			dev_desc = blk_get_dev("mmc", 0);
 			if (!dev_desc) {
 				fb_add_string(actual_resp, chars_left,
@@ -1085,32 +1119,43 @@ static void fb_getvar_all(void)
 				if (part_get_info(dev_desc, p,
 						  &part_info) < 0) {
 					break;
-				} else {
-					if (var == FB_PART_TYPE) {
+				}
+
+				if (var == FB_PART_TYPE) {
+					fs_type = NULL;
+					if (fb_get_fstype("mmc", p,
+							  &fs_type)) {
 						fb_add_string(
 							resp_tmp,
 							FASTBOOT_RESPONSE_LEN,
 							(char *)part_info.type,
 							NULL);
-						snprintf(actual_resp,
-							 chars_left,
-							 "%s:%s:%s",
-							 getvar_table[i].name.str,
-							 part_info.name,
-							 resp_tmp);
 					} else {
-						uint64_t part_size;
-
-						part_size = (uint64_t)part_info.size;
-						snprintf(actual_resp,
-							 chars_left,
-							 "%s:%s:0x%llx",
-							 getvar_table[i].name.str,
-							 part_info.name,
-							 part_size * dev_desc->blksz);
+						fb_add_string(
+							resp_tmp,
+							FASTBOOT_RESPONSE_LEN,
+							fs_type,
+							NULL);
 					}
-					fastboot_tx_write_str(response);
+
+					snprintf(actual_resp,
+						 chars_left,
+						 "%s:%s:%s",
+						 getvar_table[i].name.str,
+						 part_info.name,
+						 resp_tmp);
+				} else {
+					uint64_t part_size;
+
+					part_size = (uint64_t)part_info.size;
+					snprintf(actual_resp,
+						 chars_left,
+						 "%s:%s:0x%llx",
+						 getvar_table[i].name.str,
+						 part_info.name,
+						 part_size * dev_desc->blksz);
 				}
+				fastboot_tx_write_str(response);
 			}
 			break;
 		}
