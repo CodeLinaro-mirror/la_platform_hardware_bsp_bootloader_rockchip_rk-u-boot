@@ -1370,7 +1370,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 
 		if (fb_getvar_single(cmd, &response[strlen(response)],
 				     chars_left) < 0) {
-			strcpy(cmd, "FAIL");
+			strcpy(cmd, "FAILunknown variable");
 			strncat(cmd, &response[strlen(response)], chars_left);
 			fastboot_tx_write_str(cmd);
 			return;
@@ -1592,7 +1592,7 @@ static void cb_set_active(struct usb_ep *ep, struct usb_request *req)
 	strsep(&cmd, ":");
 	if (!cmd) {
 		error("missing slot name");
-		fastboot_tx_write_str("FAIL: missing slot name");
+		fastboot_tx_write_str("FAILmissing slot name");
 		return;
 	}
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
@@ -1604,7 +1604,7 @@ static void cb_set_active(struct usb_ep *ep, struct usb_request *req)
 		slot_number = 1;
 		rk_avb_set_slot_active(&slot_number);
 	} else {
-		fastboot_tx_write_str("FAIL: unkown slot name");
+		fastboot_tx_write_str("FAILunkown slot name");
 		return;
 	}
 
@@ -1627,11 +1627,11 @@ static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 	if (rk_avb_read_flash_lock_state(&flash_lock_state)) {
 		/* write the device flashing unlock when first read */
 		if (rk_avb_write_flash_lock_state(1)) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILflash lock state write failure");
 			return;
 		}
 		if (rk_avb_read_flash_lock_state(&flash_lock_state)) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILflash lock state read failure");
 			return;
 		}
 	}
@@ -1671,7 +1671,8 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 		uint8_t flash_lock_state;
 		flash_lock_state = 0;
 		if (rk_avb_write_flash_lock_state(flash_lock_state))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILflash lock state"
+					      " write failure");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1682,7 +1683,8 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 		uint8_t flash_lock_state;
 		flash_lock_state = 1;
 		if (rk_avb_write_flash_lock_state(flash_lock_state))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILflash lock state"
+					      " write failure");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1715,7 +1717,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
                 sprintf(cmdbuf, "gpt write mmc %x $partitions",
 			CONFIG_FASTBOOT_FLASH_MMC_DEV);
                 if (run_command(cmdbuf, 0))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILmmc write failure");
                 else
 			fastboot_tx_write_str("OKAY");
 	} else
@@ -1760,7 +1762,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		uint8_t lock_state;
 		lock_state = 0;
 		if (rk_avb_write_lock_state(lock_state))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILwrite lock state failed");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1770,13 +1772,13 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
 		if (rk_avb_read_lock_state(&lock_state))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILlock sate read failure");
 		if (lock_state >> 1 == 1) {
 			fastboot_tx_write_str("FAILThe vboot is disable!");
 		} else {
 			lock_state = 1;
 			if (rk_avb_write_lock_state(lock_state))
-				fastboot_tx_write_str("FAIL");
+				fastboot_tx_write_str("FAILwrite lock state failed");
 			else
 				fastboot_tx_write_str("OKAY");
 		}
@@ -1788,7 +1790,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		uint8_t lock_state;
 		lock_state = 2;
 		if (rk_avb_write_lock_state(lock_state))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILwrite lock state failed");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1802,26 +1804,26 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 
 		if (PERM_ATTR_TOTAL_SIZE != download_bytes) {
 			printf("Permanent attribute size is not equal!\n");
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILincorrect perm attribute size");
 			return;
 		}
 
 		if (rk_avb_read_perm_attr_flag(&flag)) {
 			printf("rk_avb_read_perm_attr_flag error!\n");
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILperm attr read failed");
 			return;
 		}
 
 		if (flag == PERM_ATTR_SUCCESS_FLAG) {
 			printf("The device perm attr has been programed!\n");
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILdevice perm attr already programmed");
 			return;
 		}
 
 		if (rk_avb_write_permanent_attributes((uint8_t *)
 						      CONFIG_FASTBOOT_BUF_ADDR,
 						      download_bytes)) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILperm attr write failed");
 			return;
 		}
 
@@ -1832,12 +1834,23 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 
 		if (rk_avb_write_attribute_hash((uint8_t *)digest,
 						SHA256_SUM_LEN)) {
-			fastboot_tx_write_str("FAIL");
-			return;
+			uint8_t digest_temp[SHA256_SUM_LEN] = {0};
+			if (rk_avb_read_attribute_hash(digest_temp,
+							SHA256_SUM_LEN)) {
+				printf("The efuse IO can not be used!\n");
+				fastboot_tx_write_str("FAILefuse IO can not be used");
+				return;
+			}
+			if (memcmp(digest, digest_temp, SHA256_SUM_LEN) != 0) {
+				printf("The hash has been written, but\
+				       is different!\n");
+				fastboot_tx_write_str("FAILhash comparison failure");
+				return;
+			}
 		}
 
 		if (rk_avb_write_perm_attr_flag(PERM_ATTR_SUCCESS_FLAG)) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILperm attr flag write failure");
 			return;
 		}
 
@@ -1851,7 +1864,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		uint8_t digest[SHA256_SUM_LEN];
 
 		if (download_bytes != VBOOT_KEY_HASH_SIZE) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILinvalid vboot key length");
 			printf("The vboot key size error!\n");
 			return;
 		}
@@ -1863,7 +1876,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 
 		if (rk_avb_write_vbootkey_hash((uint8_t *)digest,
 					       SHA256_SUM_LEN)) {
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILvbootkey hash write failure");
 			return;
 		}
 		fastboot_tx_write_str("OKAY");

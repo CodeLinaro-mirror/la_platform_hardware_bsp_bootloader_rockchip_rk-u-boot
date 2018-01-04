@@ -308,6 +308,21 @@ int rk_avb_close_optee_client(void)
 	return -1;
 }
 
+int rk_avb_read_attribute_hash(uint8_t *buf, uint8_t length)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_read_attribute_hash((uint32_t *)buf,
+	    (uint32_t)(length/sizeof(uint32_t)))) {
+		printf("trusty_read_attribute_hash error!\n");
+		return -1;
+	}
+
+	return 0;
+#else
+	return -1;
+#endif
+}
+
 int rk_avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 {
 #ifdef CONFIG_OPTEE_CLIENT
