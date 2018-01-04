@@ -247,7 +247,7 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag)
 	int ret;
 
 	ret = trusty_read_permanent_attributes_flag(flag);
-	if (ret == TEE_ERROR_GENERIC) {
+	if (ret != TEE_SUCCESS) {
 		*flag = 0;
 		if (rk_avb_write_perm_attr_flag(*flag)) {
 			printf("avb_write_perm_attr_flag error!\n");
