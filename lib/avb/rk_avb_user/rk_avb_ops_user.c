@@ -133,8 +133,9 @@ int rk_avb_read_permanent_attributes(uint8_t *attributes, uint32_t size)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_write_permanent_attributes(uint8_t *attributes, uint32_t size)
@@ -146,8 +147,9 @@ int rk_avb_write_permanent_attributes(uint8_t *attributes, uint32_t size)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_read_flash_lock_state(uint8_t *flash_lock_state)
@@ -172,8 +174,9 @@ int rk_avb_read_flash_lock_state(uint8_t *flash_lock_state)
 		printf("avb_read_flash_lock_state ret = %x\n", ret);
 		return -1;
 	}
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_write_flash_lock_state(uint8_t flash_lock_state)
@@ -185,8 +188,9 @@ int rk_avb_write_flash_lock_state(uint8_t flash_lock_state)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_write_lock_state(uint8_t lock_state)
@@ -198,8 +202,9 @@ int rk_avb_write_lock_state(uint8_t lock_state)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_read_lock_state(uint8_t *lock_state)
@@ -224,8 +229,9 @@ int rk_avb_read_lock_state(uint8_t *lock_state)
 		printf("avb_read_lock_state ret = %x\n", ret);
 		return -1;
 	}
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_write_perm_attr_flag(uint8_t flag)
@@ -237,8 +243,9 @@ int rk_avb_write_perm_attr_flag(uint8_t flag)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_read_perm_attr_flag(uint8_t *flag)
@@ -263,8 +270,9 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag)
 		printf("avb_read_perm_attr_flag ret = %x\n", ret);
 		return -1;
 	}
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_read_vbootkey_hash(uint8_t *buf, uint8_t length)
@@ -277,8 +285,9 @@ int rk_avb_read_vbootkey_hash(uint8_t *buf, uint8_t length)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_write_vbootkey_hash(uint8_t *buf, uint8_t length)
@@ -291,8 +300,9 @@ int rk_avb_write_vbootkey_hash(uint8_t *buf, uint8_t length)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_close_optee_client(void)
@@ -304,8 +314,9 @@ int rk_avb_close_optee_client(void)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 int rk_avb_read_attribute_hash(uint8_t *buf, uint8_t length)
@@ -333,8 +344,9 @@ int rk_avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 	}
 
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 static const char* slot_suffixes[2] = {"_a", "_b"};
@@ -537,8 +549,9 @@ int rk_avb_read_bootloader_locked_flag(uint8_t *flag)
 		return -1;
 	}
 	return 0;
-#endif
+#else
 	return -1;
+#endif
 }
 
 void rk_avb_get_at_vboot_state(char *buf)
