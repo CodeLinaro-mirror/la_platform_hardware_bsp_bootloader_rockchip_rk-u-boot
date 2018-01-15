@@ -25,8 +25,9 @@ extern "C" {
 #define UNLOCK_DISABLE_MASK 0x2
 #define VBOOT_STATE_SIZE    300
 #define PERM_ATTR_SUCCESS_FLAG 1
+#define VBOOTKEY_SUCCESS_FLAG 1
 /* soc-v use the rsa2048 */
-#define VBOOT_KEY_SIZE   256
+#define VBOOT_KEY_SIZE   512
 
 /**
  * Provided to fastboot to read how many slot in this system.
@@ -153,6 +154,15 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag);
  * @return 0 if the command succeeded, -1 if it failed
  */
 int rk_avb_write_perm_attr_flag(uint8_t flag);
+
+/**
+ * The soc-v flag
+ *
+ * @param flag   the soc-v flag
+ *
+ * @return 0 if the command succeeded, -1 if it failed
+ */
+int rk_avb_read_bootloader_locked_flag(uint8_t *flag);
 
 /**
  * The android things require the soc-v key hash to be flashed
