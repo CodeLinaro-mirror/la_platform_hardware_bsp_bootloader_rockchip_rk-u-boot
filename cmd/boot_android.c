@@ -612,7 +612,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	AvbSlotVerifyFlags flags;
 	const char *requested_partitions[] = {"boot", "system", NULL};
 	char *command_line;
-	bool unlocked;
+	uint8_t  unlocked;
 	const char *mode_cmdline = NULL;
 	char root_data[70] = "root=PARTUUID=";
 	char *vboot_state = "androidboot.verifiedbootstate=";
@@ -667,24 +667,24 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		goto fail;
 	}
 
-	if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
+	if (ops->read_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
 		printf("Error determining whether device is unlocked.\n");
 		unlocked = ANDROID_VBOOT_UNLOCK;
-		if (ops->write_is_device_unlocked(ops, &unlocked) != 0) {
+		if (ops->write_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
 			printf("Can not write lock state!\n");
 			unlocked = ANDROID_VBOOT_LOCK;
 		}
-		if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
+		if (ops->read_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
 			printf("Can not read lock state!\n");
 			unlocked = ANDROID_VBOOT_LOCK;
 		}
 	}
 
 	printf("read_is_device_unlocked() ops returned that device is %s\n",
-	       unlocked ? "UNLOCKED" : "LOCKED");
+	       (unlocked & LOCK_MASK) ? "UNLOCKED" : "LOCKED");
 
 	flags = AVB_SLOT_VERIFY_FLAGS_NONE;
-	if (unlocked)
+	if (unlocked & LOCK_MASK)
 		flags |= AVB_SLOT_VERIFY_FLAGS_ALLOW_VERIFICATION_ERROR;
 
 	verify_flag = argv[1][0];
