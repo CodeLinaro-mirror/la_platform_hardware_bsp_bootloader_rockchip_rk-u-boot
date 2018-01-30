@@ -12,8 +12,8 @@
 typedef enum GPIOIntType {
 	GPIOLevelLow = 0,
 	GPIOLevelHigh,
-	GPIOEdgelFalling,
-	GPIOEdgelRising
+	GPIOEdgeFalling,
+	GPIOEdgeRising
 } eGPIOIntType_t;
 
 typedef enum eGPIOPinLevel {
@@ -60,6 +60,11 @@ static void gpio_bit_op(void __iomem *regbase, unsigned int offset,
 		val &= ~bit;
 
 	writel(val, regbase + offset);
+}
+
+static int gpio_bit_rd(void __iomem *regbase, unsigned int offset, u32 bit)
+{
+	return readl(regbase + offset) & bit ? 1 : 0;
 }
 
 static void gpio_irq_unmask(void __iomem *regbase, unsigned int bit)
@@ -126,15 +131,43 @@ static void gpio_set_intr_type(void __iomem *regbase,
 		gpio_bit_op(regbase, GPIO_INTTYPE_LEVEL, bit, 0);
 		gpio_bit_op(regbase, GPIO_INT_POLARITY, bit, 1);
 		break;
-	case GPIOEdgelFalling:
+	case GPIOEdgeFalling:
 		gpio_bit_op(regbase, GPIO_INTTYPE_LEVEL, bit, 1);
 		gpio_bit_op(regbase, GPIO_INT_POLARITY, bit, 0);
 		break;
-	case GPIOEdgelRising:
+	case GPIOEdgeRising:
 		gpio_bit_op(regbase, GPIO_INTTYPE_LEVEL, bit, 1);
 		gpio_bit_op(regbase, GPIO_INT_POLARITY, bit, 1);
 		break;
 	}
+}
+
+static int gpio_get_intr_type(void __iomem *regbase,
+			      unsigned int bit)
+{
+	u32 polarity, level, magic = 0;
+	int type;
+
+	polarity = gpio_bit_rd(regbase, GPIO_INT_POLARITY, bit);
+	level = gpio_bit_rd(regbase, GPIO_INTTYPE_LEVEL, bit);
+	magic = (polarity << 1) | (level << 0);
+
+	switch (magic) {
+	case 0x00:
+		type = GPIOLevelLow;
+		break;
+	case 0x02:
+		type = GPIOLevelHigh;
+		break;
+	case 0x01:
+		type = GPIOEdgeFalling;
+		break;
+	case 0x03:
+		type = GPIOEdgeRising;
+		break;
+	}
+
+	return type;
 }
 
 static int gpio_irq_set_type(int gpio_irq, unsigned int type)
@@ -152,10 +185,10 @@ static int gpio_irq_set_type(int gpio_irq, unsigned int type)
 
 	switch (type) {
 	case IRQ_TYPE_EDGE_RISING:
-		int_type = GPIOEdgelRising;
+		int_type = GPIOEdgeRising;
 		break;
 	case IRQ_TYPE_EDGE_FALLING:
-		int_type = GPIOEdgelFalling;
+		int_type = GPIOEdgeFalling;
 		break;
 	case IRQ_TYPE_LEVEL_HIGH:
 		int_type = GPIOLevelHigh;
@@ -173,6 +206,58 @@ static int gpio_irq_set_type(int gpio_irq, unsigned int type)
 	gpio_set_intr_type(bank->regbase, offset_to_bit(gpio), int_type);
 
 	return 0;
+}
+
+static int gpio_irq_revert_type(int gpio_irq)
+{
+	int gpio = irq_to_gpio(gpio_irq);
+	struct gpio_bank *bank = gpio_to_bank(gpio);
+	eGPIOIntType_t int_type = 0;
+	int type;
+
+	if (!bank)
+		return -EINVAL;
+
+	gpio &= GPIO_PIN_MASK;
+	if (gpio >= bank->ngpio)
+		return -EINVAL;
+
+	type = gpio_get_intr_type(bank->regbase, offset_to_bit(gpio));
+	switch (type) {
+	case GPIOEdgeFalling:
+		int_type = GPIOEdgeRising;
+		break;
+	case GPIOEdgeRising:
+		int_type = GPIOEdgeFalling;
+		break;
+	case GPIOLevelHigh:
+		int_type = GPIOLevelLow;
+		break;
+	case GPIOLevelLow:
+		int_type = GPIOLevelHigh;
+		break;
+	default:
+		return -EINVAL;
+	}
+
+	gpio_set_intr_type(bank->regbase, offset_to_bit(gpio), int_type);
+
+	return 0;
+}
+
+static int gpio_irq_get_gpio_level(int gpio_irq)
+{
+	int gpio = irq_to_gpio(gpio_irq);
+	struct gpio_bank *bank = gpio_to_bank(gpio);
+
+	if (!bank)
+		return -EINVAL;
+
+	gpio &= GPIO_PIN_MASK;
+	if (gpio >= bank->ngpio)
+		return -EINVAL;
+
+	return gpio_bit_rd(bank->regbase, GPIO_EXT_PORT, offset_to_bit(gpio));
 }
 
 static int gpio_irq_enable(int gpio_irq)
@@ -238,6 +323,8 @@ static struct irq_chip gpio_irq_chip = {
 	.irq_enable	= gpio_irq_enable,
 	.irq_disable	= gpio_irq_disable,
 	.irq_set_type	= gpio_irq_set_type,
+	.irq_revert_type = gpio_irq_revert_type,
+	.irq_get_gpio_level = gpio_irq_get_gpio_level,
 };
 
 struct irq_chip *arch_gpio_irq_init(void)
