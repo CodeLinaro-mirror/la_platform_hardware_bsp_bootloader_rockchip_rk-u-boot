@@ -962,6 +962,7 @@ static int fb_read_var(char *cmd, char *response,
 		char uuid[ATTEST_UUID_SIZE] = {0};
 		uint32_t uuid_len = ATTEST_UUID_SIZE;
 		uint32_t res = trusty_attest_uuid((uint8_t *)uuid, &uuid_len);
+		uuid[ATTEST_UUID_SIZE - 1] = 0;
 		if (res) {
 			fb_add_string(response, chars_left, "dh not set", NULL);
 			ret = -1;
