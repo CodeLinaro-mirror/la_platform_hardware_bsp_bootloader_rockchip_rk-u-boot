@@ -87,7 +87,7 @@ int setup_boot_mode(void)
 		printf("enter fastboot!\n");
 #if defined(CONFIG_FASTBOOT_FLASH_MMC_DEV)
 		snprintf(env_preboot, 256,
-				"setenv preboot; mmc dev %x; fastboot usb 0; ",
+				"setenv preboot; mmc dev %x; usb start && fastboot usb 0; ",
 				CONFIG_FASTBOOT_FLASH_MMC_DEV);
 #elif defined(CONFIG_FASTBOOT_FLASH_NAND_DEV)
 		snprintf(env_preboot, 256,

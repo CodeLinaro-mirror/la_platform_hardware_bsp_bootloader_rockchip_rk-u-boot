@@ -52,7 +52,7 @@
 	"mmc dev 0; " \
 	"gpt guid mmc 0; " \
 	"if test $? = 1; then " \
-		"fastboot usb 0; " \
+		"usb start && fastboot usb 0; " \
 	"fi; "
 
 #define CONFIG_SYS_BOOT_RAMDISK_HIGH
