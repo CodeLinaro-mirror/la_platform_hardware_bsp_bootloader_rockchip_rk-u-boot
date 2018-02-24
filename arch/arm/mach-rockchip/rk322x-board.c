@@ -120,6 +120,14 @@ int board_init(void)
 		     MACPHY_CFG_ENABLE_MASK,
 		     0 << MACPHY_CFG_ENABLE_SHIFT);
 
+	/*
+	 * The JTAG is enabled by default, disable it
+	 * for using SDMMC.
+	 */
+	rk_clrsetreg(&grf->soc_con[6],
+		     CON6_CFG_FORCE_JTAG_MASK,
+		     0 << CON6_CFG_FORCE_JTAG_SHIFT);
+
 	rockchip_timer_init();
 
 	return 0;
