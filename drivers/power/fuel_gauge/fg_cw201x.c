@@ -52,6 +52,7 @@ static struct cw201x_info {
 	u32 *cw_bat_config_info;
 	int divider_res1;
 	int divider_res2;
+	bool dual_battery;
 	int hw_id_check;
 	int hw_id0;
 	int hw_id1;
@@ -145,6 +146,7 @@ static int cw201x_ofdata_to_platdata(struct udevice *dev)
 						     "dc_det_flag", 0);
 	}
 
+	cw_bat->dual_battery = false;
 	cw201x->hw_id_check = fdtdec_get_int(blob, node, "hw_id_check", 0);
 	if (cw201x->hw_id_check) {
 		cw201x->hw_id0 = fdtdec_get_int(blob, node, "hw_id0_gpio", 0);
@@ -161,8 +163,16 @@ static int cw201x_ofdata_to_platdata(struct udevice *dev)
 		gpio_direction_input(cw201x->hw_id1);
 		hw_id1_val = gpio_get_value(cw201x->hw_id1);
 
-		/* ID1 = 0, ID0 = 1 : Battery */
-		if (!hw_id0_val || hw_id1_val)
+		/*
+		 * ID1 = 0, ID0 = 1 : Battery
+		 * ID1 = 1, ID0 = 0 : Dual Battery
+		 * ID1 = 0, ID0 = 0 : Adapter
+		 */
+		if (hw_id0_val == 1 && hw_id1_val == 0)
+			cw_bat->dual_battery = false;
+		else if (hw_id0_val == 0 && hw_id1_val == 1)
+			cw_bat->dual_battery = true;
+		else
 			return -EINVAL;
 	}
 
@@ -214,6 +224,8 @@ static int cw201x_get_vol(struct cw201x_info *cw201x)
 		res1 = cw201x->divider_res1;
 		res2 = cw201x->divider_res2;
 		voltage = voltage * (res1 + res2) / res2;
+	} else if (cw201x->dual_battery) {
+		voltage = voltage * 2;
 	}
 
 	debug("the cw201x voltage=%d\n", voltage);
