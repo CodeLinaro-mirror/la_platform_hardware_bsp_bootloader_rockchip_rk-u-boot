@@ -47,13 +47,13 @@ int rk_avb_set_slot_active(unsigned int *slot_number)
 	int ret = 0;
 
 	if (ops == NULL) {
-		printf("avb_ops_user_new() failed!\n");
+		avb_error("avb_ops_user_new() failed!");
 		return -1;
 	}
 
 	debug("set_slot_active\n");
 	if (avb_ab_mark_slot_active(ops->ab_ops, *slot_number) != 0) {
-		printf("set_slot_active error!\n");
+		avb_error("set_slot_active error!");
 		ret = -1;
 	}
 
@@ -75,7 +75,7 @@ AvbABFlowResult rk_avb_ab_slot_select(AvbABOps* ab_ops,char* select_slot)
 
 	io_ret = ab_ops->read_ab_metadata(ab_ops, &ab_data);
 	if (io_ret != AVB_IO_RESULT_OK) {
-		avb_error("I/O error while loading A/B metadata.\n");
+		avb_error("I/O error while loading A/B metadata.");
 		ret = AVB_AB_FLOW_RESULT_ERROR_IO;
 		goto out;
 	}
@@ -90,7 +90,7 @@ AvbABFlowResult rk_avb_ab_slot_select(AvbABOps* ab_ops,char* select_slot)
 	} else if(slot_is_bootable(&ab_data.slots[1])) {
 		slot_index_to_boot = 1;
 	} else {
-		avb_error("No bootable slots found.\n");
+		avb_error("No bootable slots found.");
 		ret = AVB_AB_FLOW_RESULT_ERROR_NO_BOOTABLE_SLOTS;
 		goto out;
 	}
@@ -111,12 +111,12 @@ int rk_avb_get_current_slot(char *select_slot)
 
 	ops = avb_ops_user_new();
 	if (ops == NULL) {
-		printf("avb_ops_user_new() failed!\n");
+		avb_error("avb_ops_user_new() failed!");
 		return -1;
 	}
 
 	if (rk_avb_ab_slot_select(ops->ab_ops, select_slot) != 0) {
-		printf("get_current_slot error!\n");
+		avb_error("get_current_slot error!");
 		ret = -1;
 	}
 
@@ -128,7 +128,7 @@ int rk_avb_read_permanent_attributes(uint8_t *attributes, uint32_t size)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if(trusty_read_permanent_attributes(attributes, size) != 0) {
-		printf("trusty_read_permanent_attributes failed!\n");
+		avb_error("trusty_read_permanent_attributes failed!");
 		return -1;
 	}
 
@@ -142,7 +142,7 @@ int rk_avb_write_permanent_attributes(uint8_t *attributes, uint32_t size)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if(trusty_write_permanent_attributes(attributes, size) != 0) {
-		printf("trusty_write_permanent_attributes failed!\n");
+		avb_error("trusty_write_permanent_attributes failed!");
 		return -1;
 	}
 
@@ -161,7 +161,7 @@ int rk_avb_read_flash_lock_state(uint8_t *flash_lock_state)
 	if (ret == TEE_ERROR_GENERIC) {
 		*flash_lock_state = 1;
 		if (trusty_write_flash_lock_state(*flash_lock_state)) {
-			printf("trusty_write_flash_lock_state error!\n");
+			avb_error("trusty_write_flash_lock_state error!");
 			return -1;
 		}
 
@@ -171,7 +171,8 @@ int rk_avb_read_flash_lock_state(uint8_t *flash_lock_state)
 	} else if (ret == 0) {
 		return 0;
 	} else {
-		printf("avb_read_flash_lock_state ret = %x\n", ret);
+		printf("%s line %d: avb_read_flash_lock_state ret = %x\n",
+		       __FILE__, __LINE__, ret);
 		return -1;
 	}
 #else
@@ -183,7 +184,7 @@ int rk_avb_write_flash_lock_state(uint8_t flash_lock_state)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_write_flash_lock_state(flash_lock_state)) {
-		printf("trusty_write_flash_lock_state error!\n");
+		avb_error("trusty_write_flash_lock_state error!");
 		return -1;
 	}
 
@@ -197,7 +198,7 @@ int rk_avb_write_lock_state(uint8_t lock_state)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_write_lock_state(lock_state)) {
-		printf("trusty_write_lock_state error!\n");
+		avb_error("trusty_write_lock_state error!");
 		return -1;
 	}
 
@@ -216,7 +217,7 @@ int rk_avb_read_lock_state(uint8_t *lock_state)
 	if (ret == TEE_ERROR_GENERIC) {
 		*lock_state = 1;
 		if (rk_avb_write_lock_state(*lock_state)) {
-			printf("avb_write_lock_state error!\n");
+			avb_error("avb_write_lock_state error!");
 			return -1;
 		}
 
@@ -226,7 +227,8 @@ int rk_avb_read_lock_state(uint8_t *lock_state)
 	} else if (ret == 0) {
 		return 0;
 	} else {
-		printf("avb_read_lock_state ret = %x\n", ret);
+		printf("%s line %d: avb_read_lock_state ret = %x\n",
+		       __FILE__, __LINE__, ret);
 		return -1;
 	}
 #else
@@ -238,7 +240,7 @@ int rk_avb_write_perm_attr_flag(uint8_t flag)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_write_permanent_attributes_flag(flag)) {
-		printf("trusty_write_permanent_attributes_flag error!\n");
+		avb_error("trusty_write_permanent_attributes_flag error!");
 		return -1;
 	}
 
@@ -257,7 +259,7 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag)
 	if (ret != TEE_SUCCESS) {
 		*flag = 0;
 		if (rk_avb_write_perm_attr_flag(*flag)) {
-			printf("avb_write_perm_attr_flag error!\n");
+			avb_error("avb_write_perm_attr_flag error!");
 			return -1;
 		}
 
@@ -267,7 +269,8 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag)
 	} else if (ret == 0) {
 		return 0;
 	} else {
-		printf("avb_read_perm_attr_flag ret = %x\n", ret);
+		printf("%s line %d: avb_read_perm_attr_flag ret = %x\n", __FILE__,
+		       __LINE__, ret);
 		return -1;
 	}
 #else
@@ -280,7 +283,7 @@ int rk_avb_read_vbootkey_hash(uint8_t *buf, uint8_t length)
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_read_vbootkey_hash((uint32_t *)buf,
 				      (uint32_t)length / sizeof(uint32_t))) {
-		printf("trusty_read_vbootkey_hash error!\n");
+		avb_error("trusty_read_vbootkey_hash error!");
 		return -1;
 	}
 
@@ -295,7 +298,7 @@ int rk_avb_write_vbootkey_hash(uint8_t *buf, uint8_t length)
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_write_vbootkey_hash((uint32_t *)buf,
 				       (uint32_t)length / sizeof(uint32_t))) {
-		printf("trusty_write_vbootkey_hash error!\n");
+		avb_error("trusty_write_vbootkey_hash error!");
 		return -1;
 	}
 
@@ -309,7 +312,7 @@ int rk_avb_close_optee_client(void)
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if(trusty_notify_optee_uboot_end()) {
-		printf("trusty_notify_optee_uboot_end error!\n");
+		avb_error("trusty_notify_optee_uboot_end error!");
 		return -1;
 	}
 
@@ -324,7 +327,7 @@ int rk_avb_read_attribute_hash(uint8_t *buf, uint8_t length)
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_read_attribute_hash((uint32_t *)buf,
 	    (uint32_t)(length/sizeof(uint32_t)))) {
-		printf("trusty_read_attribute_hash error!\n");
+		avb_error("trusty_read_attribute_hash error!");
 		return -1;
 	}
 
@@ -339,7 +342,7 @@ int rk_avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_write_attribute_hash((uint32_t *)buf,
 	    (uint32_t)(length/sizeof(uint32_t)))) {
-		printf("trusty_write_attribute_hash error!\n");
+		avb_error("trusty_write_attribute_hash error!");
 		return -1;
 	}
 
@@ -370,19 +373,19 @@ int rk_avb_read_all_rollback_index(char *buffer)
 
 	ops = avb_ops_user_new();
 	if (ops == NULL) {
-		printf("avb_ops_user_new() failed!\n");
+		avb_error("avb_ops_user_new() failed!");
 		return -1;
 	}
 
 	if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
-		printf("Error determining whether device is unlocked.\n");
+		avb_error("Error determining whether device is unlocked.");
 		unlocked = ANDROID_VBOOT_UNLOCK;
 		if (ops->write_is_device_unlocked(ops, &unlocked) != 0) {
-			printf("Can not write lock state!\n");
+			avb_error("Can not write lock state!");
 			unlocked = ANDROID_VBOOT_LOCK;
 		}
 		if (ops->read_is_device_unlocked(ops, &unlocked) != 0) {
-			printf("Can not read lock state!\n");
+			avb_error("Can not read lock state!");
 			unlocked = ANDROID_VBOOT_LOCK;
 		}
 	}
@@ -407,21 +410,21 @@ int rk_avb_read_all_rollback_index(char *buffer)
 		/* Even with AVB_SLOT_VERIFY_FLAGS_ALLOW_VERIFICATION_ERROR
 		 * these mean game over.
 		 */
-			printf("Invalid metadata!\n");
+			avb_error("Invalid metadata!");
 			goto out;
 
 		/* explicit fallthrough. */
 		case AVB_SLOT_VERIFY_RESULT_ERROR_VERIFICATION:
-			printf("Error verify!\n");
+			avb_error("Error verify!");
 			goto out;
 		case AVB_SLOT_VERIFY_RESULT_ERROR_ROLLBACK_INDEX:
-			printf("error rollback index!\n");
+			avb_error("error rollback index!");
 			goto out;
 		case AVB_SLOT_VERIFY_RESULT_ERROR_PUBLIC_KEY_REJECTED:
-			printf("error key!\n");
+			avb_error("error key!");
 			goto out;
 		default:
-			printf("Some abnormal condition occur!\n");
+			avb_error("Some abnormal condition occur!");
 			goto out;
 		}
 	}
@@ -498,7 +501,7 @@ int rk_avb_read_all_rollback_index(char *buffer)
 					 AVB_ATX_PIK_VERSION_LOCATION,
 					 &stored_rollback_index);
 	if (io_ret != AVB_IO_RESULT_OK) {
-		avb_error("Failed to read PIK minimum version.\n");
+		avb_error("Failed to read PIK minimum version.");
 		goto out;
 	}
 	/* PIK rollback index */
@@ -512,7 +515,7 @@ int rk_avb_read_all_rollback_index(char *buffer)
 					  AVB_ATX_PSK_VERSION_LOCATION,
 					  &stored_rollback_index);
 	if (io_ret != AVB_IO_RESULT_OK) {
-		avb_error("Failed to read PSK minimum version.\n");
+		avb_error("Failed to read PSK minimum version.");
 		goto out;
 	}
 	/* PSK rollback index */
@@ -571,7 +574,7 @@ void rk_avb_get_at_vboot_state(char *buf)
 	char *avb_min_ver = "avb-min-versions=";
 
 	if (rk_avb_read_perm_attr_flag((uint8_t *)&temp_flag)) {
-		printf("Can not read perm_attr_flag!\n");
+		avb_error("Can not read perm_attr_flag!");
 		perm_attr_flag = "";
 	} else {
 		perm_attr_flag = temp_flag ? "1" : "0";
@@ -580,7 +583,7 @@ void rk_avb_get_at_vboot_state(char *buf)
 
 	temp_flag = 0;
 	if (rk_avb_read_lock_state((uint8_t *)&temp_flag)) {
-		printf("Can not read lock state!\n");
+		avb_error("Can not read lock state!");
 		lock_val = "";
 		unlocK_dis_val = "";
 	} else {
@@ -592,7 +595,7 @@ void rk_avb_get_at_vboot_state(char *buf)
 
 	temp_flag = 0;
 	if (rk_avb_read_bootloader_locked_flag((uint8_t *)&temp_flag)) {
-		printf("Can not read bootloader locked flag!\n");
+		avb_error("Can not read bootloader locked flag!");
 		bootloader_locked_flag = "";
 	} else {
 		bootloader_locked_flag = temp_flag ? "1" : "0";
@@ -600,7 +603,7 @@ void rk_avb_get_at_vboot_state(char *buf)
 	sprintf(buf, "%s%s%s%s", buf, lock_state, bootloader_locked_flag, crlf);
 
 	if (rk_avb_read_all_rollback_index(temp_buffer))
-		printf("Can not avb_min_ver!\n");
+		avb_error("Can not avb_min_ver!");
 	sprintf(buf, "%s%s%s%s", buf, avb_min_ver, temp_buffer, crlf);
 
 	/* miniloader is not ready, bootloader-min-versions=-1 */
@@ -615,13 +618,13 @@ int rk_avb_get_ab_info(AvbABData* ab_data)
 
 	ops = avb_ops_user_new();
 	if (ops == NULL) {
-		printf("%s: avb_ops_user_new() failed!\n", __FILE__);
+		avb_error("avb_ops_user_new() failed!");
 		return -1;
 	}
 
 	io_ret = ops->ab_ops->read_ab_metadata(ops->ab_ops, ab_data);
 	if (io_ret != AVB_IO_RESULT_OK) {
-		avb_error("I/O error while loading A/B metadata.\n");
+		avb_error("I/O error while loading A/B metadata.");
 		ret = -1;
 	}
 
@@ -643,12 +646,13 @@ int rk_avb_get_part_has_slot_info(const char *base_name)
 
 	dev_desc = blk_get_dev(dev_iface, dev_num);
 	if (!dev_desc) {
-		printf("Could not find %s %d\n", dev_iface, dev_num);
+		printf("%s line %d: Could not find %s %d\n", __FILE__,
+		       __LINE__, dev_iface, dev_num);
 		return -1;
 	}
 
 	if (base_name == NULL) {
-		printf("The base_name is NULL!\n");
+		avb_error("The base_name is NULL!");
 		return -1;
 	}
 
@@ -656,7 +660,7 @@ int rk_avb_get_part_has_slot_info(const char *base_name)
 	part_name_len += strlen(slot_suffix);
 	part_name = malloc(part_name_len);
 	if (!part_name) {
-		printf("%s can not malloc a buffer!\n", __FILE__);
+		avb_error("can not malloc a buffer!");
 		return -1;
 	}
 
@@ -664,10 +668,22 @@ int rk_avb_get_part_has_slot_info(const char *base_name)
 	snprintf(part_name, part_name_len, "%s%s", base_name, slot_suffix);
 	part_num = part_get_info_by_name(dev_desc, part_name, &part_info);
 	if (part_num < 0) {
-		printf("Could not find partition \"%s\"\n", part_name);
+		printf("%s line %d: Could not find partition \"%s\"\n",
+		       __FILE__, __LINE__, part_name);
 		part_num = -1;
 	}
 
 	free(part_name);
 	return part_num;
+}
+
+void rk_set_key_version(AvbAtxOps* atx_ops,
+			size_t rollback_index_location,
+			uint64_t key_version)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_write_rollback_index(rollback_index_location, key_version)) {
+		avb_error("Fail to write rollback index!");
+	}
+#endif
 }

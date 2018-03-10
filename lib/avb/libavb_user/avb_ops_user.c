@@ -40,6 +40,7 @@
 #include <optee_include/tee_api_defines.h>
 #include <android_avb/avb_vbmeta_image.h>
 #include <android_avb/avb_atx_validate.h>
+#include <android_avb/rk_avb_ops_user.h>
 
 static void byte_to_block(int64_t *offset,
 			  size_t *num_bytes,
