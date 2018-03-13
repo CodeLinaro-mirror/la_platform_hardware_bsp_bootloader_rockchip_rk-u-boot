@@ -20,9 +20,12 @@
 #include <linux/usb/gadget.h>
 #include <linux/usb/composite.h>
 #include <linux/compiler.h>
+#include <u-boot/sha256.h>
 #include <version.h>
 #include <g_dnl.h>
+#include <fs.h>
 #include <android_avb/avb_ops_user.h>
+#include <android_avb/rk_avb_ops_user.h>
 #include <dm/uclass.h>
 #include <power/fuel_gauge.h>
 #ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
@@ -53,6 +56,8 @@
  */
 
 #define SLEEP_COUNT 20000
+
+#define PARTITON_TYPE_STRINGS "partition-type"
 
 struct f_fastboot {
 	struct usb_function usb_function;
@@ -534,6 +539,23 @@ static void fb_add_number(char *dst, size_t chars_left,
 	return;
 }
 
+#define MAX_PART_NUM_STR_SIZE 4
+static int fb_get_fstype(const char *ifname, const int part_num,
+		const char **fs_type)
+{
+	char part_num_str[MAX_PART_NUM_STR_SIZE] = {0};
+
+	snprintf(part_num_str, ARRAY_SIZE(part_num_str), ":%x", part_num);
+
+	if (fs_set_blk_dev(ifname, part_num_str, FS_TYPE_ANY))
+		return -1;
+
+	if (fs_get_fstype(fs_type))
+		return -1;
+
+	return 0;
+}
+
 static int fb_read_var(char *cmd, char *response,
 		       fb_getvar_t var, size_t chars_left)
 {
@@ -576,6 +598,8 @@ static int fb_read_var(char *cmd, char *response,
 		struct blk_desc *dev_desc;
 		char *part_name = cmd;
 		int dev_num = 0;
+		int part_num = -1;
+		const char *fs_type = NULL;
 
 		cmd = strsep(&part_name, ":");
 		if (!cmd || !part_name) {
@@ -591,14 +615,24 @@ static int fb_read_var(char *cmd, char *response,
 			fb_add_string(response, chars_left,
 				      "block device not found", NULL);
 			ret = -1;
-		} else if (part_get_info_by_name(dev_desc, part_name,
-						 &part_info) < 0) {
+			break;
+		}
+
+		part_num = part_get_info_by_name(dev_desc, part_name,
+				&part_info);
+		if (part_num < 0) {
 			fb_add_string(response, chars_left,
 				      "partition not found", NULL);
 			ret = -1;
-		} else if (!strncmp("partition-type", cmd, 14)) {
-			fb_add_string(response, chars_left,
-				      (char *)part_info.type, NULL);
+		} else if (!strncmp(PARTITON_TYPE_STRINGS, cmd,
+					strlen(PARTITON_TYPE_STRINGS))) {
+			if (fb_get_fstype("mmc", part_num, &fs_type)) {
+				fb_add_string(response, chars_left,
+					      (char *)part_info.type, NULL);
+			} else {
+				fb_add_string(response, chars_left,
+					      fs_type, NULL);
+			}
 		} else if (!strncmp("partition-size", cmd, 14)) {
 			uint64_t part_size;
 
@@ -652,11 +686,11 @@ static int fb_read_var(char *cmd, char *response,
 		break;
 	}
 	case FB_UNLOCKED: {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t flash_lock_state;
 		flash_lock_state = 0;
 
-		if (avb_read_flash_lock_state(&flash_lock_state))
+		if (rk_avb_read_flash_lock_state(&flash_lock_state))
 			fb_add_string(response, chars_left, "yes", NULL);
 		else
 			fb_add_string(response, chars_left, "no", NULL);
@@ -734,13 +768,13 @@ static int fb_read_var(char *cmd, char *response,
 #endif
 		break;
 	}
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 	case FB_HAS_COUNT: {
 		char slot_count[2];
 		char temp;
 
 		slot_count[1] = '\0';
-		if (avb_read_slot_count(&temp) < 0) {
+		if (rk_avb_read_slot_count(&temp) < 0) {
 			fb_add_number(response, chars_left, "%d", 0);
 			ret = -1;
 			break;
@@ -761,7 +795,7 @@ static int fb_read_var(char *cmd, char *response,
 			break;
 		}
 
-		has_slot = avb_get_part_has_slot_info(part_name);
+		has_slot = rk_avb_get_part_has_slot_info(part_name);
 		if (has_slot < 0)
 			fb_add_string(response, chars_left, "no", NULL);
 		else
@@ -771,7 +805,7 @@ static int fb_read_var(char *cmd, char *response,
 	case FB_CURR_SLOT: {
 		char slot_surrent[8] = {0};
 
-		if (!avb_get_current_slot(slot_surrent)) {
+		if (!rk_avb_get_current_slot(slot_surrent)) {
 			fb_add_string(response, chars_left,
 				      slot_surrent + 1, NULL);
 		} else {
@@ -785,7 +819,7 @@ static int fb_read_var(char *cmd, char *response,
 		char slot_suffixes[9] = {0};
 		int slot_cnt = 0;
 
-		avb_read_slot_suffixes(slot_suffixes_temp);
+		rk_avb_read_slot_suffixes(slot_suffixes_temp);
 		while (slot_suffixes_temp[slot_cnt] != '\0') {
 			slot_suffixes[slot_cnt * 2]
 				= slot_suffixes_temp[slot_cnt];
@@ -809,7 +843,7 @@ static int fb_read_var(char *cmd, char *response,
 			break;
 		}
 
-		if (avb_get_ab_info(&ab_info) < 0) {
+		if (rk_avb_get_ab_info(&ab_info) < 0) {
 			fb_add_string(response, chars_left,
 				      "get ab info failed!", NULL);
 			ret = -1;
@@ -848,7 +882,7 @@ static int fb_read_var(char *cmd, char *response,
 			break;
 		}
 
-		if (avb_get_ab_info(&ab_info) < 0) {
+		if (rk_avb_get_ab_info(&ab_info) < 0) {
 			fb_add_string(response, chars_left,
 				      "get ab info failed!", NULL);
 			ret = -1;
@@ -888,7 +922,7 @@ static int fb_read_var(char *cmd, char *response,
 			break;
 		}
 
-		if (avb_get_ab_info(&ab_info) < 0) {
+		if (rk_avb_get_ab_info(&ab_info) < 0) {
 			fb_add_string(response, chars_left,
 				      "get ab info failed!", NULL);
 			ret = -1;
@@ -910,8 +944,8 @@ static int fb_read_var(char *cmd, char *response,
 		break;
 	case FB_AT_DH: {
 #ifdef CONFIG_OPTEE_CLIENT
-		char dhbuf[8];
-		uint32_t dh_len = 8;
+		char dhbuf[ATTEST_DH_SIZE];
+		uint32_t dh_len = ATTEST_DH_SIZE;
 		uint32_t res = trusty_attest_dh((uint8_t *)dhbuf, &dh_len);
 		if (res) {
 			fb_add_string(response, chars_left, "dh not set", NULL);
@@ -925,9 +959,10 @@ static int fb_read_var(char *cmd, char *response,
 	}
 	case FB_AT_UUID: {
 #ifdef CONFIG_OPTEE_CLIENT
-		char uuid[32] = {0};
-		uint32_t uuid_len = 32;
+		char uuid[ATTEST_UUID_SIZE] = {0};
+		uint32_t uuid_len = ATTEST_UUID_SIZE;
 		uint32_t res = trusty_attest_uuid((uint8_t *)uuid, &uuid_len);
+		uuid[ATTEST_UUID_SIZE - 1] = 0;
 		if (res) {
 			fb_add_string(response, chars_left, "dh not set", NULL);
 			ret = -1;
@@ -939,12 +974,12 @@ static int fb_read_var(char *cmd, char *response,
 		break;
 	}
 	case FB_AT_VBST: {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		char vbst[200] = {0};
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
+		char vbst[VBOOT_STATE_SIZE] = {0};
 		char *p_vbst;
 
 		strcpy(response, "INFO");
-		avb_get_at_vboot_state(vbst);
+		rk_avb_get_at_vboot_state(vbst);
 		p_vbst = vbst;
 		do {
 			cmd = strsep(&p_vbst, "\n");
@@ -1009,7 +1044,7 @@ static const struct {
 	{ NAME_NO_ARGS("battery-voltage"), FB_BATT_VOLTAGE},
 	{ NAME_NO_ARGS("variant"), FB_VARIANT},
 	{ NAME_NO_ARGS("battery-soc-ok"), FB_BATT_SOC_OK},
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 	/* Slots related */
 	{ NAME_NO_ARGS("slot-count"), FB_HAS_COUNT},
 	{ NAME_ARGS("has-slot", ':'), FB_HAS_SLOT},
@@ -1070,6 +1105,8 @@ static void fb_getvar_all(void)
 		switch (var) {
 		case FB_PART_TYPE:
 		case FB_PART_SIZE: {
+			const char *fs_type = NULL;
+
 			dev_desc = blk_get_dev("mmc", 0);
 			if (!dev_desc) {
 				fb_add_string(actual_resp, chars_left,
@@ -1083,32 +1120,43 @@ static void fb_getvar_all(void)
 				if (part_get_info(dev_desc, p,
 						  &part_info) < 0) {
 					break;
-				} else {
-					if (var == FB_PART_TYPE) {
+				}
+
+				if (var == FB_PART_TYPE) {
+					fs_type = NULL;
+					if (fb_get_fstype("mmc", p,
+							  &fs_type)) {
 						fb_add_string(
 							resp_tmp,
 							FASTBOOT_RESPONSE_LEN,
 							(char *)part_info.type,
 							NULL);
-						snprintf(actual_resp,
-							 chars_left,
-							 "%s:%s:%s",
-							 getvar_table[i].name.str,
-							 part_info.name,
-							 resp_tmp);
 					} else {
-						uint64_t part_size;
-
-						part_size = (uint64_t)part_info.size;
-						snprintf(actual_resp,
-							 chars_left,
-							 "%s:%s:0x%llx",
-							 getvar_table[i].name.str,
-							 part_info.name,
-							 part_size * dev_desc->blksz);
+						fb_add_string(
+							resp_tmp,
+							FASTBOOT_RESPONSE_LEN,
+							fs_type,
+							NULL);
 					}
-					fastboot_tx_write_str(response);
+
+					snprintf(actual_resp,
+						 chars_left,
+						 "%s:%s:%s",
+						 getvar_table[i].name.str,
+						 part_info.name,
+						 resp_tmp);
+				} else {
+					uint64_t part_size;
+
+					part_size = (uint64_t)part_info.size;
+					snprintf(actual_resp,
+						 chars_left,
+						 "%s:%s:0x%llx",
+						 getvar_table[i].name.str,
+						 part_info.name,
+						 part_size * dev_desc->blksz);
 				}
+				fastboot_tx_write_str(response);
 			}
 			break;
 		}
@@ -1147,7 +1195,7 @@ static void fb_getvar_all(void)
 						strcpy(resp_tmp,
 						       (char *)part_info.name);
 
-					has_slot = avb_get_part_has_slot_info(
+					has_slot = rk_avb_get_part_has_slot_info(
 						resp_tmp);
 					if (has_slot < 0) {
 						snprintf(actual_resp,
@@ -1171,10 +1219,10 @@ static void fb_getvar_all(void)
 		}
 
 		case FB_SLOT_SUCCESSFUL: {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 			AvbABData ab_info;
 
-			if (avb_get_ab_info(&ab_info) < 0) {
+			if (rk_avb_get_ab_info(&ab_info) < 0) {
 				fb_add_string(actual_resp,
 					      chars_left,
 					      "%s:get ab info failed!",
@@ -1212,10 +1260,10 @@ static void fb_getvar_all(void)
 		}
 
 		case FB_SLOT_UNBOOTABLE: {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 			AvbABData ab_info;
 
-			if (avb_get_ab_info(&ab_info) < 0) {
+			if (rk_avb_get_ab_info(&ab_info) < 0) {
 				fb_add_string(actual_resp, chars_left,
 					      "%s:not find ab info!",
 					      getvar_table[i].name.str);
@@ -1257,10 +1305,10 @@ static void fb_getvar_all(void)
 		}
 
 		case FB_SLOT_RETRY_COUNT: {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 			AvbABData ab_info;
 
-			if (avb_get_ab_info(&ab_info) < 0) {
+			if (rk_avb_get_ab_info(&ab_info) < 0) {
 				fb_add_string(actual_resp, chars_left,
 					      "%s:not find ab info!",
 					      getvar_table[i].name.str);
@@ -1323,7 +1371,7 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 
 		if (fb_getvar_single(cmd, &response[strlen(response)],
 				     chars_left) < 0) {
-			strcpy(cmd, "FAIL");
+			strcpy(cmd, "FAILunknown variable");
 			strncat(cmd, &response[strlen(response)], chars_left);
 			fastboot_tx_write_str(cmd);
 			return;
@@ -1545,19 +1593,19 @@ static void cb_set_active(struct usb_ep *ep, struct usb_request *req)
 	strsep(&cmd, ":");
 	if (!cmd) {
 		error("missing slot name");
-		fastboot_tx_write_str("FAIL: missing slot name");
+		fastboot_tx_write_str("FAILmissing slot name");
 		return;
 	}
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 	unsigned int slot_number;
 	if (strncmp("a", cmd, 1) == 0) {
 		slot_number = 0;
-		avb_set_slot_active(&slot_number);
+		rk_avb_set_slot_active(&slot_number);
 	} else if (strncmp("b", cmd, 1) == 0) {
 		slot_number = 1;
-		avb_set_slot_active(&slot_number);
+		rk_avb_set_slot_active(&slot_number);
 	} else {
-		fastboot_tx_write_str("FAIL: unkown slot name");
+		fastboot_tx_write_str("FAILunkown slot name");
 		return;
 	}
 
@@ -1574,17 +1622,17 @@ static void cb_flash(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd = req->buf;
 	char response[FASTBOOT_RESPONSE_LEN] = {0};
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 	uint8_t flash_lock_state;
 
-	if (avb_read_flash_lock_state(&flash_lock_state)) {
+	if (rk_avb_read_flash_lock_state(&flash_lock_state)) {
 		/* write the device flashing unlock when first read */
-		if (avb_write_flash_lock_state(1)) {
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_write_flash_lock_state(1)) {
+			fastboot_tx_write_str("FAILflash lock state write failure");
 			return;
 		}
-		if (avb_read_flash_lock_state(&flash_lock_state)) {
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_read_flash_lock_state(&flash_lock_state)) {
+			fastboot_tx_write_str("FAILflash lock state read failure");
 			return;
 		}
 	}
@@ -1620,22 +1668,24 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 	char *cmd = req->buf;
 
 	if (strncmp("lock", cmd + 9, 4) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t flash_lock_state;
 		flash_lock_state = 0;
-		if (avb_write_flash_lock_state(flash_lock_state))
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_write_flash_lock_state(flash_lock_state))
+			fastboot_tx_write_str("FAILflash lock state"
+					      " write failure");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
 	} else if (strncmp("unlock", cmd + 9, 6) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t flash_lock_state;
 		flash_lock_state = 1;
-		if (avb_write_flash_lock_state(flash_lock_state))
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_write_flash_lock_state(flash_lock_state))
+			fastboot_tx_write_str("FAILflash lock state"
+					      " write failure");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1658,6 +1708,108 @@ static void cb_flashing(struct usb_ep *ep, struct usb_request *req)
 	}
 }
 
+static void cb_oem_perm_attr(void)
+{
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
+	sha256_context ctx;
+	uint8_t digest[SHA256_SUM_LEN] = {0};
+	uint8_t digest_temp[SHA256_SUM_LEN] = {0};
+	uint8_t perm_attr_temp[PERM_ATTR_TOTAL_SIZE] = {0};
+	uint8_t flag = 0;
+
+	if (PERM_ATTR_TOTAL_SIZE != download_bytes) {
+		printf("Permanent attribute size is not equal!\n");
+		fastboot_tx_write_str("FAILincorrect perm attribute size");
+		return;
+	}
+
+	if (rk_avb_read_perm_attr_flag(&flag)) {
+		printf("rk_avb_read_perm_attr_flag error!\n");
+		fastboot_tx_write_str("FAILperm attr read failed");
+		return;
+	}
+
+	if (flag == PERM_ATTR_SUCCESS_FLAG) {
+		if (rk_avb_read_attribute_hash(digest_temp,
+					       SHA256_SUM_LEN)) {
+			printf("The efuse IO can not be used!\n");
+			fastboot_tx_write_str("FAILefuse IO can not be used");
+			return;
+		}
+
+		if (memcmp(digest, digest_temp, SHA256_SUM_LEN) != 0) {
+			if (rk_avb_read_permanent_attributes(perm_attr_temp,
+							     PERM_ATTR_TOTAL_SIZE)) {
+				printf("rk_avb_write_permanent_attributes error!\n");
+				fastboot_tx_write_str("FAILread perm attr error");
+				return;
+			}
+
+			sha256_starts(&ctx);
+			sha256_update(&ctx,
+				      (const uint8_t *)perm_attr_temp,
+				      PERM_ATTR_TOTAL_SIZE);
+			sha256_finish(&ctx, digest);
+			if (memcmp(digest, digest_temp, SHA256_SUM_LEN) == 0) {
+				printf("The hash has been written!\n");
+				fastboot_tx_write_str("OKAY");
+				return;
+			}
+		}
+
+		if (rk_avb_write_perm_attr_flag(0)) {
+			fastboot_tx_write_str("FAILperm attr flag write failure");
+			return;
+		}
+	}
+
+	if (rk_avb_write_permanent_attributes((uint8_t *)
+					      CONFIG_FASTBOOT_BUF_ADDR,
+					      download_bytes)) {
+		if (rk_avb_write_perm_attr_flag(0)) {
+			fastboot_tx_write_str("FAILperm attr flag write failure");
+			return;
+		}
+		fastboot_tx_write_str("FAILperm attr write failed");
+		return;
+	}
+
+	memset(digest, 0, SHA256_SUM_LEN);
+	sha256_starts(&ctx);
+	sha256_update(&ctx, (const uint8_t *)CONFIG_FASTBOOT_BUF_ADDR,
+		      PERM_ATTR_TOTAL_SIZE);
+	sha256_finish(&ctx, digest);
+
+	if (rk_avb_write_attribute_hash((uint8_t *)digest,
+					SHA256_SUM_LEN)) {
+		if (rk_avb_read_attribute_hash(digest_temp,
+						SHA256_SUM_LEN)) {
+			printf("The efuse IO can not be used!\n");
+			fastboot_tx_write_str("FAILefuse IO can not be used");
+			return;
+		}
+		if (memcmp(digest, digest_temp, SHA256_SUM_LEN) != 0) {
+			if (rk_avb_write_perm_attr_flag(0)) {
+				fastboot_tx_write_str("FAILperm attr flag write failure");
+				return;
+			}
+			printf("The hash has been written, but is different!\n");
+			fastboot_tx_write_str("FAILhash comparison failure");
+			return;
+		}
+	}
+
+	if (rk_avb_write_perm_attr_flag(PERM_ATTR_SUCCESS_FLAG)) {
+		fastboot_tx_write_str("FAILperm attr flag write failure");
+		return;
+	}
+
+	fastboot_tx_write_str("OKAY");
+#else
+	fastboot_tx_write_str("FAILnot implemented");
+#endif
+}
+
 static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 {
 	char *cmd = req->buf;
@@ -1668,7 +1820,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
                 sprintf(cmdbuf, "gpt write mmc %x $partitions",
 			CONFIG_FASTBOOT_FLASH_MMC_DEV);
                 if (run_command(cmdbuf, 0))
-			fastboot_tx_write_str("FAIL");
+			fastboot_tx_write_str("FAILmmc write failure");
                 else
 			fastboot_tx_write_str("OKAY");
 	} else
@@ -1709,27 +1861,27 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		return;
 #endif
 	} else if (strncmp("at-lock-vboot", cmd + 4, 13) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
 		lock_state = 0;
-		if (avb_write_lock_state(lock_state))
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_write_lock_state(lock_state))
+			fastboot_tx_write_str("FAILwrite lock state failed");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
 	} else if (strncmp("at-unlock-vboot", cmd + 4, 15) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
-		if (avb_read_lock_state(&lock_state))
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_read_lock_state(&lock_state))
+			fastboot_tx_write_str("FAILlock sate read failure");
 		if (lock_state >> 1 == 1) {
 			fastboot_tx_write_str("FAILThe vboot is disable!");
 		} else {
 			lock_state = 1;
-			if (avb_write_lock_state(lock_state))
-				fastboot_tx_write_str("FAIL");
+			if (rk_avb_write_lock_state(lock_state))
+				fastboot_tx_write_str("FAILwrite lock state failed");
 			else
 				fastboot_tx_write_str("OKAY");
 		}
@@ -1737,61 +1889,58 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
 	} else if (strncmp("at-disable-unlock-vboot", cmd + 4, 23) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
 		lock_state = 2;
-		if (avb_write_lock_state(lock_state))
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_write_lock_state(lock_state))
+			fastboot_tx_write_str("FAILwrite lock state failed");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
 	} else if (strncmp("fuse at-perm-attr", cmd + 4, 16) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		if (PERM_ATTR_TOTAL_SIZE != download_bytes) {
-			printf("Permanent attribute size is not equal!\n");
-			fastboot_tx_write_str("FAIL");
-			return;
-		}
-
-		if (avb_write_permanent_attributes((uint8_t *)
-					       CONFIG_FASTBOOT_BUF_ADDR,
-					       download_bytes
-					       - PERM_ATTR_DIGEST_SIZE)) {
-			fastboot_tx_write_str("FAIL");
-			return;
-		}
-
-		if (avb_write_attribute_hash((uint8_t *)
-					     (CONFIG_FASTBOOT_BUF_ADDR
-					     + download_bytes
-					     - PERM_ATTR_DIGEST_SIZE),
-					     PERM_ATTR_DIGEST_SIZE)) {
-			fastboot_tx_write_str("FAIL");
-			return;
-		}
-
-		if (avb_write_perm_attr_flag(1)) {
-			fastboot_tx_write_str("FAIL");
-			return;
-		}
-
-		fastboot_tx_write_str("OKAY");
-#else
-		fastboot_tx_write_str("FAILnot implemented");
-#endif
+		cb_oem_perm_attr();
 	} else if (strncmp("fuse at-bootloader-vboot-key", cmd + 4, 27) == 0) {
-#ifdef CONFIG_AVB_LIBAVB_USER
-		if (download_bytes != VBOOT_KEY_HASH_SIZE) {
-			fastboot_tx_write_str("FAIL");
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
+		sha256_context ctx;
+		uint8_t digest[SHA256_SUM_LEN];
+		uint8_t flag = 0;
+		unsigned int *digest_temp;
+		int i;
+
+		if (download_bytes != VBOOT_KEY_SIZE) {
+			fastboot_tx_write_str("FAILinvalid vboot key length");
 			printf("The vboot key size error!\n");
+			return;
 		}
 
-		if (avb_write_vbootkey_hash((uint8_t *)
-					    CONFIG_FASTBOOT_BUF_ADDR,
-					    VBOOT_KEY_HASH_SIZE)) {
-			fastboot_tx_write_str("FAIL");
+		if (rk_avb_read_bootloader_locked_flag(&flag)) {
+			printf("rk_avb_read_bootloader_locked_flag error!\n");
+			fastboot_tx_write_str("FAILvbootkey flag read failed");
+			return;
+		}
+
+		if (flag == VBOOTKEY_SUCCESS_FLAG) {
+			printf("The vbootkey hash has been written!\n");
+			fastboot_tx_write_str("OKAY");
+			return;
+		}
+
+		digest_temp = (unsigned int *)CONFIG_FASTBOOT_BUF_ADDR;
+		for (i = 0; i < VBOOT_KEY_SIZE / sizeof(unsigned int); i++) {
+			digest_temp[i] = cpu_to_be32(digest_temp[i]);
+		}
+
+		sha256_starts(&ctx);
+		sha256_update(&ctx, (const uint8_t *)CONFIG_FASTBOOT_BUF_ADDR,
+			      VBOOT_KEY_SIZE);
+		sha256_finish(&ctx, digest);
+
+		if (rk_avb_write_vbootkey_hash((uint8_t *)digest,
+					       SHA256_SUM_LEN)) {
+			printf("rk_avb_write_vbootkey_hash error!\n");
+			fastboot_tx_write_str("FAILvbootkey hash write failure");
 			return;
 		}
 		fastboot_tx_write_str("OKAY");

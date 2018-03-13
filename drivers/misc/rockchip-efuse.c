@@ -95,7 +95,7 @@ U_BOOT_CMD(
 );
 #endif
 
-static ulong rockchip_rk3399_efuse_read(struct udevice *dev, int offset,
+static int rockchip_rk3399_efuse_read(struct udevice *dev, int offset,
 				      void *buf, int size)
 {
 	struct rockchip_efuse_platdata *plat = dev_get_platdata(dev);
@@ -139,7 +139,7 @@ static ulong rockchip_rk3399_efuse_read(struct udevice *dev, int offset,
 	return 0;
 }
 
-static ulong rockchip_rk3288_efuse_read(struct udevice *dev, int offset,
+static int rockchip_rk3288_efuse_read(struct udevice *dev, int offset,
 				      void *buf, int size)
 {
 	struct rockchip_efuse_platdata *plat = dev_get_platdata(dev);
@@ -209,23 +209,23 @@ static int rockchip_efuse_ofdata_to_platdata(struct udevice *dev)
 static const struct udevice_id rockchip_efuse_ids[] = {
 	{
 		.compatible = "rockchip,rockchip-efuse",
-		.data = &rockchip_rk3288_efuse_read,
+		.data = (ulong)&rockchip_rk3288_efuse_read,
 	},
 	{
 		.compatible = "rockchip,rk3066a-efuse",
-		.data = &rockchip_rk3288_efuse_read,
+		.data = (ulong)&rockchip_rk3288_efuse_read,
 	},
 	{
 		.compatible = "rockchip,rk3188-efuse",
-		.data = &rockchip_rk3288_efuse_read,
+		.data = (ulong)&rockchip_rk3288_efuse_read,
 	},
 	{
 		.compatible = "rockchip,rk322x-efuse",
-		.data = &rockchip_rk3288_efuse_read,
+		.data = (ulong)&rockchip_rk3288_efuse_read,
 	},
 	{
 		.compatible = "rockchip,rk3399-efuse",
-		.data = &rockchip_rk3399_efuse_read,
+		.data = (ulong)&rockchip_rk3399_efuse_read,
 	},
 	{}
 };

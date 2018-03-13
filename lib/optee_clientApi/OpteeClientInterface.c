@@ -1039,6 +1039,7 @@ uint32_t trusty_read_vbootkey_enable_flag(uint8_t *flag)
 			{ 0xb3, 0x2f, 0xb3, 0x4b, 0xce, 0xeb, 0xc4, 0x71 } };
 	TEEC_UUID *TeecUuid = &tempuuid;
 	TEEC_Operation TeecOperation = {0};
+	*flag = 0;
 
 	OpteeClientApiLibInitialize();
 

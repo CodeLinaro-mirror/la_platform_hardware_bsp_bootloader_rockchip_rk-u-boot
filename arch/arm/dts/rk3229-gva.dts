@@ -35,13 +35,13 @@
 		 * - SDIO_RESET_L_WL_REG_ON
 		 * - PDN (power down when low)
 		 */
-		reset-gpios = <&gpio2 26 GPIO_ACTIVE_LOW>; /* GPIO2_D2 */
+		reset-gpios = <&gpio3 RK_PB7 GPIO_ACTIVE_LOW>; /* GPIO3_B7 */
 	};
 
 	vcc_host: vcc-host-regulator {
 		compatible = "regulator-fixed";
 		enable-active-high;
-		gpio = <&gpio3 20 GPIO_ACTIVE_HIGH>;
+		gpio = <&gpio3 RK_PC6 GPIO_ACTIVE_HIGH>;
 		pinctrl-names = "default";
 		pinctrl-0 = <&host_vbus_drv>;
 		regulator-name = "vcc_host";
@@ -251,27 +251,227 @@
 };
 
 &pinctrl {
-	pmic {
-		pmic_int_l: pmic-int-l {
-			rockchip,pins = <1 12 RK_FUNC_GPIO &pcfg_pull_up>; /* gpio1_b4 */
+	pinctrl-names = "default";
+	pinctrl-0 = <
+		&bt_host_wake
+		&bt_rst
+		&bt_wake
+		&flash_vol_sel
+		&fastboot_key
+		&recover_key
+		&pwr_key
+		&sdmmc_gpio
+		&pwm0_pin
+		&pmic_int_l
+		&wifi_enable_h
+		&wifi_host_wake
+		&gpio0_c1
+		&gpio0_d0
+		&gpio1_a0
+		&gpio1_a3
+		&gpio1_a7
+		&gpio1_b0
+		&gpio1_b3
+		&gpio1_b4
+		&gpio2_b0
+		&gpio2_b1
+		&gpio2_b2
+		&gpio2_b3
+		&gpio2_b4
+		&gpio2_b5
+		&gpio2_b6
+		&gpio2_b7
+		&gpio2_c0
+		&gpio2_c1
+		&gpio2_c2
+		&gpio2_c3
+		&gpio2_c6
+		&gpio2_c7
+		&gpio2_d0
+		&gpio2_d1
+		&gpio3_c5
+		&gpio3_c6
+		&gpio3_d7 >;
+
+	bt {
+		bt_host_wake: bt-host-wake {
+			rockchip,pins = <RK_GPIO3 RK_PD2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		bt_rst: bt-reset {
+			rockchip,pins = <RK_GPIO2 RK_PD5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		bt_wake: bt-wake {
+			rockchip,pins = <RK_GPIO3 RK_PD3 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
-	sdio-pwrseq {
-		wifi_enable_h: wifi-enable-h {
-			rockchip,pins = <2 26 RK_FUNC_GPIO &pcfg_pull_none>;
+	flash_voltage_select {
+		flash_vol_sel: flash-vol-sel {
+			rockchip,pins = <RK_GPIO3 RK_PD4 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
 	usb {
 		host_vbus_drv: host-vbus-drv {
-			rockchip,pins = <3 20 RK_FUNC_GPIO &pcfg_pull_none>;
+			rockchip,pins = <RK_GPIO3 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 
 	keys {
+		fastboot_key: fastboot-key {
+			rockchip,pins = <RK_GPIO3 RK_PC4 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+
+		recover_key: recover-key {
+			rockchip,pins = <RK_GPIO3 RK_PD1 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+
 		pwr_key: pwr-key {
-			rockchip,pins = <3 23 RK_FUNC_GPIO &pcfg_pull_up>;
+			rockchip,pins = <RK_GPIO3 RK_PC7 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	sdmmc {
+		sdmmc_gpio: sdmmc-gpio {
+			rockchip,pins =
+				<RK_GPIO1 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>,
+				<RK_GPIO1 RK_PB7 RK_FUNC_GPIO &pcfg_pull_up>,
+				<RK_GPIO1 RK_PC0 RK_FUNC_GPIO &pcfg_pull_none>,
+				<RK_GPIO1 RK_PC1 RK_FUNC_GPIO &pcfg_pull_up>,
+				<RK_GPIO1 RK_PC2 RK_FUNC_GPIO &pcfg_pull_up>,
+				<RK_GPIO1 RK_PC3 RK_FUNC_GPIO &pcfg_pull_up>,
+				<RK_GPIO1 RK_PC4 RK_FUNC_GPIO &pcfg_pull_up>,
+				<RK_GPIO1 RK_PC5 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	pmic {
+		pmic_int_l: pmic-int-l {
+			rockchip,pins = <RK_GPIO1 RK_PA1 RK_FUNC_GPIO &pcfg_pull_up>;
+		};
+	};
+
+	sdio-pwrseq {
+		wifi_enable_h: wifi-enable-h {
+			rockchip,pins = <RK_GPIO3 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	wifi_host_wakeup {
+		wifi_host_wake: wifi-host-wake {
+			rockchip,pins = <RK_GPIO0 RK_PD4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+	};
+
+	gpios_sel {
+		gpio0_c1: gpio0_c1_sel {
+			rockchip,pins = <RK_GPIO0 RK_PC1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio0_d0: gpio0_d0_sel {
+			rockchip,pins = <RK_GPIO0 RK_PD0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_a0: gpio1_a0_sel {
+			rockchip,pins = <RK_GPIO1 RK_PA0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_a3: gpio1_a3_sel {
+			rockchip,pins = <RK_GPIO1 RK_PA3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_a7: gpio1_a7_sel {
+			rockchip,pins = <RK_GPIO1 RK_PA7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_b0: gpio1_b0_sel {
+			rockchip,pins = <RK_GPIO1 RK_PB0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_b3: gpio1_b3_sel {
+			rockchip,pins = <RK_GPIO1 RK_PB3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio1_b4: gpio1_b4_sel {
+			rockchip,pins = <RK_GPIO1 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b0: gpio2_b0_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b1: gpio2_b1_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b2: gpio2_b2_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b3: gpio2_b3_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b4: gpio2_b4_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB4 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b5: gpio2_b5_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b6: gpio2_b6_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_b7: gpio2_b7_sel {
+			rockchip,pins = <RK_GPIO2 RK_PB7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c0: gpio2_c0_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c1: gpio2_c1_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c2: gpio2_c2_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC2 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c3: gpio2_c3_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC3 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c6: gpio2_c6_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_c7: gpio2_c7_sel {
+			rockchip,pins = <RK_GPIO2 RK_PC7 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_d0: gpio2_d0_sel {
+			rockchip,pins = <RK_GPIO2 RK_PD0 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio2_d1: gpio2_d1_sel {
+			rockchip,pins = <RK_GPIO2 RK_PD1 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio3_c5: gpio3_c5_sel {
+			rockchip,pins = <RK_GPIO3 RK_PC5 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio3_c6: gpio3_c6_sel {
+			rockchip,pins = <RK_GPIO3 RK_PC6 RK_FUNC_GPIO &pcfg_pull_none>;
+		};
+
+		gpio3_d7: gpio3_d7_sel {
+			rockchip,pins = <RK_GPIO3 RK_PD7 RK_FUNC_GPIO &pcfg_pull_none>;
 		};
 	};
 };
