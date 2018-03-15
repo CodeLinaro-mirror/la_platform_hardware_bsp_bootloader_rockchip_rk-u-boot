@@ -306,7 +306,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 fail:
 	if (fastboot_cmd == NULL) {
 		printf("fastboot_cmd is null, run default fastboot_cmd!\n");
-		fastboot_cmd = "fastboot usb 0";
+		fastboot_cmd = "usb start && fastboot usb 0";
 	}
 
 	return run_command(fastboot_cmd, CMD_FLAG_ENV);
