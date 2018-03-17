@@ -988,7 +988,7 @@ static int fb_read_var(char *cmd, char *response,
 		p_vbst = vbst;
 		do {
 			cmd = strsep(&p_vbst, "\n");
-			if (strlen(cmd) > 0 && strlen(cmd) < chars_left) {
+			if ((strlen(cmd) > 0) && (strlen(cmd) < chars_left)) {
 				memcpy(&response[4], cmd, chars_left);
 				fastboot_tx_write_str(response);
 				memset(response, 0, strlen(response));
@@ -1009,7 +1009,7 @@ static int fb_read_var(char *cmd, char *response,
 				}
 			}
 		} while (strlen(cmd));
-		fastboot_tx_write_str("OKAY");
+		fastboot_tx_write_str("OKAYdone!");
 #endif
 		break;
 	}
