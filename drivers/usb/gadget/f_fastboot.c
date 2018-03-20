@@ -977,17 +977,39 @@ static int fb_read_var(char *cmd, char *response,
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		char vbst[VBOOT_STATE_SIZE] = {0};
 		char *p_vbst;
+		int cmd_len;
+		char *cmd_temp;
+		int n;
+		int i;
 
+		memset(response, 0, FASTBOOT_RESPONSE_LEN);
 		strcpy(response, "INFO");
 		rk_avb_get_at_vboot_state(vbst);
 		p_vbst = vbst;
 		do {
 			cmd = strsep(&p_vbst, "\n");
-			if (strlen(cmd) > 0) {
+			if ((strlen(cmd) > 0) && (strlen(cmd) < chars_left)) {
 				memcpy(&response[4], cmd, chars_left);
 				fastboot_tx_write_str(response);
+				memset(response, 0, strlen(response));
+				strcpy(response, "INFO");
+			} else if (strlen(cmd) > chars_left) {
+				cmd_len = strlen(cmd);
+				cmd_temp = cmd;
+				if (cmd_len % chars_left == 0)
+					n = cmd_len / chars_left;
+				else
+					n = cmd_len / chars_left + 1;
+				for (i = 0; i < n; i++) {
+					memcpy(&response[4], cmd_temp, chars_left);
+					fastboot_tx_write_str(response);
+					memset(response, 0, strlen(response));
+					strcpy(response, "INFO");
+					cmd_temp = cmd_temp + chars_left;
+				}
 			}
 		} while (strlen(cmd));
+		fastboot_tx_write_str("OKAYdone!");
 #endif
 		break;
 	}

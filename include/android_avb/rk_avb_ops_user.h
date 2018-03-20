@@ -7,6 +7,8 @@
 #ifndef RK_AVB_OPS_USER_H_
 #define RK_AVB_OPS_USER_H_
 
+#include <android_avb/avb_atx_validate.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -249,6 +251,10 @@ int rk_avb_get_ab_info(AvbABData* ab_data);
 int rk_avb_get_part_has_slot_info(const char *base_name);
 
 AvbABFlowResult rk_avb_ab_slot_select(AvbABOps* ab_ops,char select_slot[]);
+
+void rk_set_key_version(AvbAtxOps* atx_ops,
+			size_t rollback_index_location,
+			uint64_t key_version);
 
 #ifdef __cplusplus
 }

@@ -146,7 +146,7 @@ static int cw201x_ofdata_to_platdata(struct udevice *dev)
 						     "dc_det_flag", 0);
 	}
 
-	cw_bat->dual_battery = false;
+	cw201x->dual_battery = false;
 	cw201x->hw_id_check = fdtdec_get_int(blob, node, "hw_id_check", 0);
 	if (cw201x->hw_id_check) {
 		cw201x->hw_id0 = fdtdec_get_int(blob, node, "hw_id0_gpio", 0);
@@ -169,9 +169,9 @@ static int cw201x_ofdata_to_platdata(struct udevice *dev)
 		 * ID1 = 0, ID0 = 0 : Adapter
 		 */
 		if (hw_id0_val == 1 && hw_id1_val == 0)
-			cw_bat->dual_battery = false;
+			cw201x->dual_battery = false;
 		else if (hw_id0_val == 0 && hw_id1_val == 1)
-			cw_bat->dual_battery = true;
+			cw201x->dual_battery = true;
 		else
 			return -EINVAL;
 	}
