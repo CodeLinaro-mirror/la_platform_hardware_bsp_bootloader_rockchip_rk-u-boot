@@ -355,6 +355,7 @@ static struct dm_fuel_gauge_ops cw201x_fg_ops = {
 
 static const struct udevice_id cw201x_ids[] = {
 	{ .compatible = "cw201x" },
+	{ }
 };
 
 U_BOOT_DRIVER(cw201x_fg) = {
