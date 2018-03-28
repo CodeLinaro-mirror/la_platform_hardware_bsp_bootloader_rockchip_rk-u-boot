@@ -90,6 +90,8 @@ static const struct charge_image image[] = {
 static int charge_animation_ofdata_to_platdata(struct udevice *dev)
 {
 	struct charge_animation_pdata *pdata = dev_get_platdata(dev);
+	int hw_id_check, hw_id, hw_id0_val, hw_id1_val;
+	bool dual_battery = false;
 
 	if (dev_read_bool(dev, "charge,suspend-to-sram"))
 		pdata->suspend_to_sram = true;
@@ -107,6 +109,40 @@ static int charge_animation_ofdata_to_platdata(struct udevice *dev)
 		dev_read_u32_default(dev, "power-on-voltage-threshold", 0);
 	pdata->screen_on_voltage_threshold =
 		dev_read_u32_default(dev, "screen-on-voltage-threshold", 0);
+
+	hw_id_check = dev_read_u32_default(dev, "hw_id_check", 0);
+	if (hw_id_check) {
+		hw_id = dev_read_u32_default(dev, "hw_id0_gpio", 0);
+		if (!hw_id)
+			return -EINVAL;
+		gpio_request(hw_id, "hw_id0_gpio");
+		gpio_direction_input(hw_id);
+		hw_id0_val = gpio_get_value(hw_id);
+
+		hw_id = dev_read_u32_default(dev, "hw_id1_gpio", 0);
+		if (!hw_id)
+			return -EINVAL;
+		gpio_request(hw_id, "hw_id1_gpio");
+		gpio_direction_input(hw_id);
+		hw_id1_val = gpio_get_value(hw_id);
+
+		/*
+		 * ID1 = 0, ID0 = 1 : Battery
+		 * ID1 = 1, ID0 = 0 : Dual Battery
+		 * ID1 = 0, ID0 = 0 : Adapter
+		 */
+		if (hw_id0_val == 1 && hw_id1_val == 0)
+			dual_battery = false;
+		else if (hw_id0_val == 0 && hw_id1_val == 1)
+			dual_battery = true;
+		else
+			return -EINVAL;
+	}
+
+	if (dual_battery) {
+		pdata->screen_on_voltage_threshold *= 2;
+		pdata->power_on_voltage_threshold *= 2;
+	}
 
 	if (pdata->screen_on_voltage_threshold >
 	    pdata->power_on_voltage_threshold)
