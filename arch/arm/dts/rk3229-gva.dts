@@ -13,6 +13,17 @@
 	model = "RK3229 GVA/Android Things Board V1.0";
 	compatible = "rockchip,rk3229-gva", "rockchip,rk3229";
 
+	charge-animation {
+		compatible = "charge-animation";
+		screen-on-voltage-threshold = <3350>;
+		power-on-voltage-threshold = <3450>;
+		power-on-soc-threshold = <0>;
+		hw_id_check = <1>;
+		hw_id0_gpio = <86>;
+		hw_id1_gpio = <87>;
+		status = "okay";
+	};
+
 	chosen {
 		stdout-path = &uart2;
 	};
