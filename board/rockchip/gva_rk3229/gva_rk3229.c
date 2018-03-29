@@ -41,7 +41,7 @@ int set_serialno(void)
 
 	/* Read serial number from vendor storage part */
 	memset(serialno_str, 0, VENDOR_SN_MAX);
-#ifdef CONFIG_VENDOR_STORAGE_API
+#ifdef CONFIG_ROCKCHIP_VENDOR_PARTITION
 	ret = vendor_storage_read(VENDOR_SN_ID, serialno_str, (VENDOR_SN_MAX-1));
 	if (ret > 0) {
 		env_set("serial#", serialno_str);
@@ -72,7 +72,7 @@ int set_serialno(void)
 		snprintf(serialno_str, sizeof(serialno_str), "%llx", serialno);
 
 		env_set("serial#", serialno_str);
-#ifdef CONFIG_VENDOR_STORAGE_API
+#ifdef CONFIG_ROCKCHIP_VENDOR_PARTITION
 	}
 #endif
 	return 0;
