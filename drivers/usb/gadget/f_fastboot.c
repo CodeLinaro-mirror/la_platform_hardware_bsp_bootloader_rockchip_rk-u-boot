@@ -573,7 +573,7 @@ static int fb_read_var(char *cmd, char *response,
 		fb_add_string(response, chars_left, "N/A", NULL);
 		break;
 	case FB_PRODUCT:
-		fb_add_string(response, chars_left, CONFIG_SYS_BOARD, NULL);
+		fb_add_string(response, chars_left, PRODUCT_NAME, NULL);
 		break;
 	case FB_SERIAL_NO:
 		s = env_get("serial#");
@@ -586,7 +586,7 @@ static int fb_read_var(char *cmd, char *response,
 		fb_add_string(response, chars_left, "yes", NULL);
 		break;
 	case FB_VARIANT:
-		fb_add_string(response, chars_left, "userdebug", NULL);
+		fb_add_string(response, chars_left, VARIANT_NAME, NULL);
 		break;
 	case FB_DWNLD_SIZE:
 		fb_add_number(response, chars_left, "0x%08x",

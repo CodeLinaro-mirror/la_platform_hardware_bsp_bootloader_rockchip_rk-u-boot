@@ -70,4 +70,7 @@
 
 #define CONFIG_PREBOOT
 
-#endif
+#define PRODUCT_NAME "rk3229"
+#define VARIANT_NAME "rk3229_evb"
+
+#endif /* __CONFIG_RK322X_COMMON_H */
