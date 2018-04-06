@@ -82,6 +82,26 @@ __weak int rk_board_late_init(void)
 	return 0;
 }
 
+#ifdef CONFIG_DM_CHARGE_DISPLAY
+static int charge_display(void)
+{
+	int ret;
+	struct udevice *dev;
+
+	ret = uclass_get_device(UCLASS_CHARGE_DISPLAY, 0, &dev);
+	if (ret) {
+		if (ret != -ENODEV) {
+			printf("Get UCLASS CHARGE DISPLAY failed: %d\n", ret);
+			return ret;
+		}
+		printf("UCLASS CHARGE DISPLAY not found: %d\n", ret);
+		return 0;
+	}
+
+	return charge_display_show(dev);
+}
+#endif
+
 int board_late_init(void)
 {
 #if defined(CONFIG_USB_FUNCTION_FASTBOOT)
@@ -92,6 +112,10 @@ int board_late_init(void)
 #endif
 
 	setup_boot_mode();
+
+#ifdef CONFIG_DM_CHARGE_DISPLAY
+	charge_display();
+#endif
 
 	return rk_board_late_init();
 }
