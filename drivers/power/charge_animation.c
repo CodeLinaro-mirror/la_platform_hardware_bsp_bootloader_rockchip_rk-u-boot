@@ -23,12 +23,6 @@ DECLARE_GLOBAL_DATA_PTR;
 #define LONG_PRESSED_TIME			2000 /* 2s */
 #define IMAGE_SHOW_RESET			-1
 
-enum key_event {
-	KEY_NOT_PRESSED = 0,
-	KEY_SHORT_PRESSED,
-	KEY_LONG_PRESSED,
-};
-
 struct charge_image {
 	const char *name;
 	int soc;
@@ -156,60 +150,16 @@ static int charge_animation_ofdata_to_platdata(struct udevice *dev)
 	return 0;
 }
 
-static int check_key_press(struct udevice *dev, bool restar_time)
+static int check_key_press(void)
 {
-	static unsigned long pressed_time;
-	static int old_state;
-	int report = KEY_NOT_PRESSED;
-	int state;
+	int state = KEY_NOT_EXIST;
 
-	/* just for restart time */
-	if (restar_time) {
-		pressed_time = get_timer(0);
-		goto out;
-	}
-
-	state = key_read(dev);
+	state = platform_key_read(KEY_POWER);
 	if (state < 0) {
 		printf("read power key failed: %d\n", state);
-		goto out;
 	}
 
-	/* Start time is not initialized, let's do it */
-	if (!pressed_time && (state == KEY_PRESS_DOWN)) {
-		pressed_time = get_timer(0);
-		return KEY_NOT_PRESSED;
-	} else {
-		debug("key state = %d\n", state);
-
-		if (state == KEY_PRESS_DOWN) {
-			if (get_timer(pressed_time) >= LONG_PRESSED_TIME) {
-				report = KEY_LONG_PRESSED;
-				pressed_time = 0;
-				old_state = KEY_LONG_PRESSED;
-				printf("power key long pressed...\n");
-			}
-		/*
-		 * If you don't check 'old_state != KEY_LONG_PRESSED', it will
-		 * treat 'key long pressed' release as a 'short key pressed'
-		 * release.
-		 */
-		} else if ((state == KEY_PRESS_UP) &&
-			   (old_state != KEY_LONG_PRESSED)) {
-			report = KEY_SHORT_PRESSED;
-			old_state = report;
-			pressed_time = 0;
-			printf("power key short pressed...\n");
-		} else {
-			report = KEY_NOT_PRESSED;
-			old_state = report;
-			pressed_time = 0;
-			debug("power key Not pressed...\n");
-		}
-	}
-
-out:
-	return report;
+	return state;
 }
 
 static int charge_animation_show(struct udevice *dev)
@@ -217,7 +167,6 @@ static int charge_animation_show(struct udevice *dev)
 	struct charge_animation_pdata *pdata = dev_get_platdata(dev);
 	struct charge_animation_priv *priv = dev_get_priv(dev);
 	const struct charge_image *image = priv->image;
-	struct udevice *pwrkey = priv->pwrkey;
 	struct udevice *pmic = priv->pmic;
 	struct udevice *fg = priv->fg;
 	const char *preboot = env_get("preboot");
@@ -398,8 +347,8 @@ static int charge_animation_show(struct udevice *dev)
 		 * Short key event: turn on/off screen;
 		 * Long key event: show logo and boot system or still charging.
 		 */
-		key_state = check_key_press(pwrkey, false);
-		if (key_state == KEY_SHORT_PRESSED) {
+		key_state = check_key_press();
+		if (key_state == KEY_PRESS_DOWN) {
 			/* NULL means show nothing, ie. turn off screen */
 			if (screen_on)
 				rockchip_show_bmp(NULL);
@@ -424,7 +373,7 @@ static int charge_animation_show(struct udevice *dev)
 				screen_on = false;
 			else
 				screen_on = true;
-		} else if (key_state == KEY_LONG_PRESSED) {
+		} else if (key_state == KEY_PRESS_LONG_DOWN) {
 			/* Only long pressed while screen off needs screen_on true */
 			if (!screen_on)
 				screen_on = true;
@@ -434,8 +383,6 @@ static int charge_animation_show(struct udevice *dev)
 				printf("soc=%d%%, threshold soc=%d%%\n",
 				       soc, pdata->power_on_soc_threshold);
 				printf("Low power, unable to boot, charging...\n");
-				/* 'true': just for clear time of check key */
-				check_key_press(pwrkey, true);
 				show_idx = image_num - 1;
 				continue;
 			}
@@ -444,8 +391,6 @@ static int charge_animation_show(struct udevice *dev)
 				printf("voltage=%dmv, threshold voltage=%dmv\n",
 				       voltage, pdata->power_on_voltage_threshold);
 				printf("Low power, unable to boot, charging...\n");
-				/* 'true': just for clear time of check key */
-				check_key_press(pwrkey, true);
 				show_idx = image_num - 1;
 				continue;
 			}
@@ -494,7 +439,7 @@ static const struct dm_charge_display_ops charge_animation_ops = {
 static int charge_animation_probe(struct udevice *dev)
 {
 	struct charge_animation_priv *priv = dev_get_priv(dev);
-	struct udevice *pwrkey, *fg, *pmic;
+	struct udevice *fg, *pmic;
 	int ret;
 
 	/* Get PMIC */
@@ -506,17 +451,15 @@ static int charge_animation_probe(struct udevice *dev)
 	priv->pmic = pmic;
 
 	/* Get power key */
-	for (uclass_first_device(UCLASS_KEY, &pwrkey);
-	     pwrkey;
-	     uclass_next_device(&pwrkey)) {
-		if (key_type(pwrkey) == KEY_POWER) {
-			priv->pwrkey = pwrkey;
-			break;
-		}
+	ret = uclass_get_device_by_name(UCLASS_KEY, "gpio_keys", &dev);
+	if (ret) {
+		printf("Get UCLASS UCLASS_KEY failed: %d\n", ret);
+		return ret;
 	}
-	if (!priv->pwrkey) {
-		printf("Can't find any power key\n");
-		return -ENOSYS;
+	ret = platform_key_read(KEY_POWER);
+	if (ret == KEY_NOT_EXIST) {
+		printf("Can't find power key\n");
+		return -EINVAL;
 	}
 
 	/* Get fuel gauge */
