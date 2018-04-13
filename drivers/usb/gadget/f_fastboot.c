@@ -1009,7 +1009,7 @@ static int fb_read_var(char *cmd, char *response,
 				}
 			}
 		} while (strlen(cmd));
-		fastboot_tx_write_str("OKAYdone!");
+		strcpy(response, "OKAYdone!");
 #endif
 		break;
 	}

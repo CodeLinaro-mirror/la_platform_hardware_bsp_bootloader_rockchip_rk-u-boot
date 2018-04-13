@@ -28,7 +28,7 @@ struct key_data {
 	u8 pwron_fall_int;
 };
 
-static int rk8xx_pwrkey_read(struct udevice *dev)
+static int rk8xx_pwrkey_read(struct udevice *dev, int code)
 {
 	struct key_data *key = dev_get_priv(dev);
 	int status = KEY_PRESS_NONE;
