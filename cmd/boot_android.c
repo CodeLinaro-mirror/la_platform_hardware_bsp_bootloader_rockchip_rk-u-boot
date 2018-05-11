@@ -134,6 +134,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 {
 	char slot_partition[2][20] = {{0}, {0}};
 	unsigned long load_address;
+	char *addr_str;
 	AvbOps *ops;
 	const char *avb_version;
 	AvbSlotVerifyData *slot_data;
@@ -248,7 +249,11 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 		strcat(avb_root_data, " ");
 		strcat(avb_root_data, slot_data->cmdline);
 		env_set("bootargs", avb_root_data);
-		load_address = CONFIG_SYS_LOAD_ADDR;
+		addr_str = env_get("kernel_addr_r");
+		if (addr_str)
+			load_address = simple_strtoul(addr_str, NULL, 16);
+		else
+			load_address = CONFIG_KERNEL_LOAD_ADDR;
 		if (rk_avb_close_optee_client())
 			printf("Can not close optee client!\n");
 
