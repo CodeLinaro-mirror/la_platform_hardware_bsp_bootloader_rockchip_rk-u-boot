@@ -6,7 +6,6 @@
 
 #include <android_bootloader.h>
 #include <android_bootloader_message.h>
-#include <android_avb/avb_ops_user.h>
 #include <android_avb/rk_avb_ops_user.h>
 
 #include <cli.h>

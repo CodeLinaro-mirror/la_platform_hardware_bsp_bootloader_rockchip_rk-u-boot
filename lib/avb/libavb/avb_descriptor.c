@@ -22,9 +22,9 @@
  * SOFTWARE.
  */
 
-#include <android_avb/avb_descriptor.h>
-#include <android_avb/avb_util.h>
-#include <android_avb/avb_vbmeta_image.h>
+#include "avb_descriptor.h"
+#include "avb_util.h"
+#include "avb_vbmeta_image.h"
 
 bool avb_descriptor_validate_and_byteswap(const AvbDescriptor* src,
                                           AvbDescriptor* dest) {

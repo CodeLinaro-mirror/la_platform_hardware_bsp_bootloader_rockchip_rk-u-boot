@@ -1,3 +1,4 @@
+ccflags-y += -DAVB_COMPILATION
 obj-y	+= avb_chain_partition_descriptor.o
 obj-y	+= avb_cmdline.o
 obj-y	+= avb_crc32.o
@@ -11,7 +12,6 @@ obj-y	+= avb_property_descriptor.o
 obj-y	+= avb_rsa.o
 obj-y	+= avb_sha256.o
 obj-y	+= avb_sha512.o
-obj-y	+= avb_sysdeps_posix.o
 obj-y	+= avb_slot_verify.o
 obj-y	+= avb_util.o
 obj-y	+= avb_vbmeta_image.o

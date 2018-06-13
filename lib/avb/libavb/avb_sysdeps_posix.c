@@ -22,16 +22,13 @@
  * SOFTWARE.
  */
 
-#include <common.h>
+#include <endian.h>
 #include <stdarg.h>
+#include <stdio.h>
 #include <stdlib.h>
-#include <malloc.h>
-#include <errno.h>
-#include <asm/io.h>
+#include <string.h>
 
-#include <android_avb/avb_sysdeps.h>
-
-void abort(void);
+#include "avb_sysdeps.h"
 
 int avb_memcmp(const void* src1, const void* src2, size_t n) {
   return memcmp(src1, src2, n);

@@ -24,7 +24,6 @@
 #include <version.h>
 #include <g_dnl.h>
 #include <fs.h>
-#include <android_avb/avb_ops_user.h>
 #include <android_avb/rk_avb_ops_user.h>
 #include <dm/uclass.h>
 #include <power/fuel_gauge.h>

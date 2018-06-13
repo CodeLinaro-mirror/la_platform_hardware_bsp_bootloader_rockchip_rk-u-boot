@@ -5,9 +5,7 @@
  */
 
 #include <android_bootloader.h>
-#include <android_avb/avb_version.h>
-#include <android_avb/avb_ab_flow.h>
-#include <android_avb/avb_ops_user.h>
+#include <libavb/libavb.h>
 #include <android_cmds.h>
 #include <malloc.h>
 #include <common.h>
@@ -199,7 +197,7 @@ int do_avb_flow(cmd_tbl_t *cmdtp, int flag, int argc, char * const argv[])
 	if (ops->read_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
 		printf("Error determining whether device is unlocked.\n");
 		unlocked = ANDROID_VBOOT_UNLOCK;
-		if (ops->write_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
+		if (write_is_device_unlocked(ops, &unlocked) != AVB_IO_RESULT_OK) {
 			printf("Can not write lock state!\n");
 			unlocked = ANDROID_VBOOT_LOCK;
 		}
