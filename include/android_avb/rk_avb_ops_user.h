@@ -29,7 +29,7 @@ extern "C" {
 #define PERM_ATTR_SUCCESS_FLAG 1
 #define VBOOTKEY_SUCCESS_FLAG 1
 /* soc-v use the rsa2048 */
-#define VBOOT_KEY_SIZE   512
+#define VBOOT_KEY_SIZE   768
 #define RPMB_BASE_ADDR		(64*1024/256)
 #define UBOOT_RB_INDEX_OFFSET 24
 #define TRUST_RB_INDEX_OFFSET 28

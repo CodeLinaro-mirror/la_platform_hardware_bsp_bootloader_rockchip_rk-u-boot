@@ -1994,7 +1994,6 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		sha256_context ctx;
 		uint8_t digest[SHA256_SUM_LEN];
 		uint8_t flag = 0;
-		unsigned int *digest_temp;
 		int i;
 
 		if (download_bytes != VBOOT_KEY_SIZE) {
@@ -2013,11 +2012,6 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 			printf("The vbootkey hash has been written!\n");
 			fastboot_tx_write_str("OKAY");
 			return;
-		}
-
-		digest_temp = (unsigned int *)CONFIG_FASTBOOT_BUF_ADDR;
-		for (i = 0; i < VBOOT_KEY_SIZE / sizeof(unsigned int); i++) {
-			digest_temp[i] = cpu_to_be32(digest_temp[i]);
 		}
 
 		sha256_starts(&ctx);
