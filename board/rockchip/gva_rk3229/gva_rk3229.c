@@ -5,11 +5,13 @@
  */
 
 #include <common.h>
+#include <clk.h>
 #include <dm.h>
 #include <misc.h>
 #include <time.h>
 #include <asm/io.h>
 #include <asm/setup.h>
+#include <asm/arch/clock.h>
 #include <asm/arch/uart.h>
 #include <asm/arch/vendor.h>
 #include <configs/gva_rk3229.h>
@@ -100,5 +102,44 @@ void get_board_serial(struct tag_serialnr *serialnr)
 
 	serialnr->high = (u32)(serial >> 32);
 	serialnr->low = (u32)(serial & 0xffffffff);
+}
+#endif
+
+#ifdef CONFIG_BOARD_EARLY_INIT_R
+int board_early_init_r(void)
+{
+	char buck1_on_vsel_val;
+	struct clk clk;
+	int ret;
+	struct udevice *dev;
+	struct udevice *pmic;
+
+	ret = uclass_get_device(UCLASS_PMIC, 0, &pmic);
+	if (ret) {
+		printf("%s: Cannot find PMIC device\n", __func__);
+		return ret;
+	}
+
+	/* set RK805 BUCK1 to 1.4V */
+	pmic_read(pmic, 0x2f, &buck1_on_vsel_val, 1);
+	buck1_on_vsel_val = (buck1_on_vsel_val & 0xc0) | 0x3a;
+	pmic_write(pmic, 0x2f, &buck1_on_vsel_val, 1);
+	udelay(100);/* Must wait for voltage to stabilize */
+
+	ret = rockchip_get_clk(&clk.dev);
+	if (ret) {
+		printf("%s: Cannot get rockchip clk\n", __func__);
+		return ret;
+	}
+
+	/* set arm clock to 1.46GHz */
+	clk.id = CLK_ARM;
+	ret = clk_set_rate(&clk, 1464000000);
+	if (IS_ERR_VALUE(ret)) {
+		printf("%s, set CLK_ARM fail\n", __func__);
+		return ret;
+	}
+
+	return 0;
 }
 #endif
