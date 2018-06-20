@@ -315,6 +315,36 @@ static int rk322x_ddr_set_clk(struct rk322x_cru *cru, unsigned int set_rate)
 	return set_rate;
 }
 
+static int rk322x_apll_set_clk(struct rk322x_cru *cru, unsigned int set_rate)
+{
+	struct pll_div apll_cfg;
+
+	/*   APLL = 24MHz / refdiv * fbdiv / postdiv1 / postdiv2 */
+	switch (set_rate) {
+	case 1464*MHz:
+		apll_cfg = (struct pll_div)
+		{.refdiv = 1, .fbdiv = 61, .postdiv1 = 1, .postdiv2 = 1};
+		break;
+	case 816*MHz:
+	default:
+		apll_cfg = (struct pll_div)
+		{.refdiv = 1, .fbdiv = 68, .postdiv1 = 2, .postdiv2 = 1};
+		break;
+	}
+
+	/* pll enter slow-mode */
+	rk_clrsetreg(&cru->cru_mode_con, APLL_MODE_MASK,
+		     APLL_MODE_SLOW << APLL_MODE_SHIFT);
+
+	rkclk_set_pll(cru, CLK_ARM, &apll_cfg);
+
+	/* PLL enter normal-mode */
+	rk_clrsetreg(&cru->cru_mode_con, APLL_MODE_MASK,
+		     APLL_MODE_NORM << APLL_MODE_SHIFT);
+
+	return set_rate;
+}
+
 static ulong rk322x_get_bus_aclk(struct rk322x_cru *cru, ulong gclk_rate)
 {
 	u32 con;
@@ -379,6 +409,9 @@ static ulong rk322x_clk_set_rate(struct clk *clk, ulong rate)
 		break;
 	case CLK_DDR:
 		new_rate = rk322x_ddr_set_clk(priv->cru, rate);
+		break;
+	case CLK_ARM:
+		new_rate = rk322x_apll_set_clk(priv->cru, rate);
 		break;
 	default:
 		return -ENOENT;
