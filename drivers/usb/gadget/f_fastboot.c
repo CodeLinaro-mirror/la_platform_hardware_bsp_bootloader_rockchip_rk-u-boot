@@ -707,15 +707,12 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "0", NULL);
-			ret = -1;
 			break;
 		}
 
 		charging = fuel_gauge_get_chrg_online(fg);
 		if (charging < 0) {
 			fb_add_string(response, chars_left, "0", NULL);
-			ret = -1;
-			break;
 		} else {
 			fb_add_string(response, chars_left, "1", NULL);
 		}
@@ -731,7 +728,6 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "0mv", NULL);
-			ret = -1;
 			break;
 		}
 
@@ -751,15 +747,12 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "no", NULL);
-			ret = -1;
 			break;
 		}
 
 		soc = fuel_gauge_get_soc(fg);
 		if (soc < 0 || soc > 100) {
 			fb_add_string(response, chars_left, "no", NULL);
-			ret = -1;
-			break;
 		} else {
 			fb_add_string(response, chars_left, "yes", NULL);
 		}
