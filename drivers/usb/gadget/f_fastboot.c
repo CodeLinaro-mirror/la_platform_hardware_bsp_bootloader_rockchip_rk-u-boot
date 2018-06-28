@@ -1386,8 +1386,8 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 
 		if (fb_getvar_single(cmd, &response[strlen(response)],
 				     chars_left) < 0) {
-			strcpy(cmd, "FAILunknown variable");
-			strncat(cmd, &response[strlen(response)], chars_left);
+			strcpy(cmd, "FAIL");
+			strncat(cmd, response, strlen(response));
 			fastboot_tx_write_str(cmd);
 			return;
 		}
