@@ -325,6 +325,10 @@ static int rk322x_apll_set_clk(struct rk322x_cru *cru, unsigned int set_rate)
 		apll_cfg = (struct pll_div)
 		{.refdiv = 1, .fbdiv = 61, .postdiv1 = 1, .postdiv2 = 1};
 		break;
+	case 1392*MHz:
+		apll_cfg = (struct pll_div)
+		{.refdiv = 1, .fbdiv = 58, .postdiv1 = 1, .postdiv2 = 1};
+		break;
 	case 816*MHz:
 	default:
 		apll_cfg = (struct pll_div)
