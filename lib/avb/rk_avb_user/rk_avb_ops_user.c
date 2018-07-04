@@ -306,6 +306,23 @@ AvbIOResult avb_read_perm_attr(AvbAtxOps* atx_ops,
 	return -1;
 }
 
+static AvbIOResult rk_get_random(AvbAtxOps* atx_ops,
+				 size_t num_bytes,
+				 uint8_t* output)
+{
+	int i;
+	unsigned int seed;
+
+	seed = (unsigned int)get_timer(0);
+	for (i = 0; i < num_bytes; i++) {
+		srand(seed);
+		output[i] = (uint8_t)(rand());
+		seed = (unsigned int)(output[i]);
+	}
+
+	return 0;
+}
+
 /*read permanent attributes hash from efuse */
 AvbIOResult avb_read_perm_attr_hash(AvbAtxOps* atx_ops,
 				    uint8_t hash[AVB_SHA256_DIGEST_SIZE])
@@ -359,6 +376,7 @@ AvbOps* avb_ops_user_new(void) {
   ops->atx_ops->read_permanent_attributes = avb_read_perm_attr;
   ops->atx_ops->read_permanent_attributes_hash = avb_read_perm_attr_hash;
   ops->atx_ops->set_key_version = rk_set_key_version;
+  ops->atx_ops->get_random = rk_get_random;
 
 out:
   return ops;
