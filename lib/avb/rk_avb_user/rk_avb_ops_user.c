@@ -889,6 +889,7 @@ void rk_avb_get_at_vboot_state(char *buf)
 	}
 	sprintf(buf, "%s%s%s%s", buf, lock_state, bootloader_locked_flag, crlf);
 
+	memset(temp_buffer, 0, VBOOT_STATE_SIZE);
 	if (rk_avb_read_all_rollback_index(temp_buffer))
 		avb_error("Can not avb_min_ver!");
 	sprintf(buf, "%s%s%s%s", buf, avb_min_ver, temp_buffer, crlf);
