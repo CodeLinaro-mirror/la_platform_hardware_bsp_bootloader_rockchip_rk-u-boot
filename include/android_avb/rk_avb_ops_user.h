@@ -36,6 +36,7 @@ extern "C" {
 #define RPMB_BASE_ADDR		(64*1024/256)
 #define UBOOT_RB_INDEX_OFFSET 24
 #define TRUST_RB_INDEX_OFFSET 28
+#define AVB_VBMETA_PUBLIC_KEY_VALIDATE
 
 /* Allocates an AvbOps instance suitable for use in Android userspace
  * on the device. Returns NULL on OOM.
