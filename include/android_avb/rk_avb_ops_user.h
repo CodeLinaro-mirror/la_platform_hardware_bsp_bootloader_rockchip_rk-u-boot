@@ -306,6 +306,19 @@ AvbIOResult write_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked);
  */
 int rk_auth_unlock(void *buffer, bool *out_is_trusted);
 
+/**
+ * generate unlock challenge
+ *
+ * @param buffer: AvbAtxUnlockChallenge
+ *
+ * @param challenge_len: Challenge length
+ *
+ * @param out_is_trusted: true or false
+ *
+ * @return 0 if generate unlock challenge OK, -1 if not
+ */
+int rk_generate_unlock_challenge(void *buffer, uint32_t *challenge_len);
+
 #ifdef __cplusplus
 }
 #endif
