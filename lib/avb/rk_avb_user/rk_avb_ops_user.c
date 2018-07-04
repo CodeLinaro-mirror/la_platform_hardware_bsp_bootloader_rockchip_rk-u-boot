@@ -1026,3 +1026,38 @@ int rk_generate_unlock_challenge(void *buffer, uint32_t *challenge_len)
 	else
 		return -1;
 }
+
+int rk_reset_rollback_index(void)
+{
+	AvbOps* ops;
+	int n = 0;
+
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		avb_error("avb_ops_user_new() failed!");
+		return -1;
+	}
+
+	if (ops->write_rollback_index(ops, AVB_ATX_PIK_VERSION_LOCATION, 0)) {
+		avb_error("Fail to reset PIK VERSION!");
+		goto out;
+	}
+
+	if (ops->write_rollback_index(ops, AVB_ATX_PSK_VERSION_LOCATION, 0)) {
+		avb_error("Fail to reset PSK VERSION!");
+		goto out;
+	}
+
+	for (n = 0; n < AVB_MAX_NUMBER_OF_ROLLBACK_INDEX_LOCATIONS; n++) {
+		if (ops->write_rollback_index(ops, n, 0)) {
+			avb_error("Fail to reset vbmeta VERSION!");
+			goto out;
+		}
+	}
+
+	avb_ops_user_free(ops);
+	return 0;
+out:
+	avb_ops_user_free(ops);
+	return -1;
+}

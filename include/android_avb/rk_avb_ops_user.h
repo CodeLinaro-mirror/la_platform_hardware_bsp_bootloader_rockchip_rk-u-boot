@@ -319,6 +319,14 @@ int rk_auth_unlock(void *buffer, bool *out_is_trusted);
  */
 int rk_generate_unlock_challenge(void *buffer, uint32_t *challenge_len);
 
+
+/**
+ * reset rollback index
+ *
+ * @return 0 if reset rollback index OK, -1 if not
+ */
+int rk_reset_rollback_index(void);
+
 #ifdef __cplusplus
 }
 #endif
