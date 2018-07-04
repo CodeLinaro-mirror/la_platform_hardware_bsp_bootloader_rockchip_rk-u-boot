@@ -38,6 +38,7 @@
 #endif
 
 #define FASTBOOT_VERSION		"0.4"
+#define USERDATA_PARTITION_NAME         "userdata"
 
 #define FASTBOOT_INTERFACE_CLASS	0xff
 #define FASTBOOT_INTERFACE_SUB_CLASS	0x42
@@ -1964,11 +1965,22 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 	} else if (strncmp("at-lock-vboot", cmd + 4, 13) == 0) {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
+		char response[FASTBOOT_RESPONSE_LEN] = {0};
+
 		lock_state = 0;
-		if (rk_avb_write_lock_state(lock_state))
+		if (rk_avb_write_lock_state(lock_state)) {
 			fastboot_tx_write_str("FAILwrite lock state failed");
-		else
+		} else {
 			fastboot_tx_write_str("OKAY");
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+			fb_mmc_erase(USERDATA_PARTITION_NAME, response);
+#endif
+
+#ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
+			fb_nand_erase(USERDATA_PARTITION_NAME, response);
+#endif
+			printf("Device erase response: %s\n", response);
+		}
 #else
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
@@ -1976,6 +1988,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
 		bool out_is_trusted;
+		char response[FASTBOOT_RESPONSE_LEN] = {0};
 
 		if (rk_avb_read_lock_state(&lock_state))
 			fastboot_tx_write_str("FAILlock sate read failure");
@@ -1993,6 +2006,14 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 				if (rk_avb_write_lock_state(lock_state)) {
 					fastboot_tx_write_str("FAILwrite lock state failed");
 				} else {
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+					fb_mmc_erase(USERDATA_PARTITION_NAME, response);
+#endif
+
+#ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
+					fb_nand_erase(USERDATA_PARTITION_NAME, response);
+#endif
+					printf("Device erase response: %s\n", response);
 					if (rk_reset_rollback_index()) {
 						printf("Reset rollback index fail!\n");
 						fastboot_tx_write_str("OKAYreset rollback index fail!");
