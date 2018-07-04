@@ -1990,10 +1990,16 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 				return;
 			}
 			if (out_is_trusted == true) {
-				if (rk_avb_write_lock_state(lock_state))
+				if (rk_avb_write_lock_state(lock_state)) {
 					fastboot_tx_write_str("FAILwrite lock state failed");
-				else
+				} else {
+					if (rk_reset_rollback_index()) {
+						printf("Reset rollback index fail!\n");
+						fastboot_tx_write_str("OKAYreset rollback index fail!");
+						return;
+					}
 					fastboot_tx_write_str("OKAY");
+				}
 			} else {
 				fastboot_tx_write_str("FAILauthenticated unlock fail");
 			}
