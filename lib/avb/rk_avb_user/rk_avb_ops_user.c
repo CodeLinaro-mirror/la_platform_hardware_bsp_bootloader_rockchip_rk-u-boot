@@ -358,6 +358,7 @@ AvbOps* avb_ops_user_new(void) {
   ops->ab_ops->write_ab_metadata = avb_ab_data_write;
   ops->atx_ops->read_permanent_attributes = avb_read_perm_attr;
   ops->atx_ops->read_permanent_attributes_hash = avb_read_perm_attr_hash;
+  ops->atx_ops->set_key_version = rk_set_key_version;
 
 out:
   return ops;
