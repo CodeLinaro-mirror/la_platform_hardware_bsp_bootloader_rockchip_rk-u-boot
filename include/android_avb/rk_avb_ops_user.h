@@ -295,6 +295,17 @@ void rk_set_key_version(AvbAtxOps* atx_ops,
 
 AvbIOResult write_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked);
 
+/**
+ * authenticated unlock
+ *
+ * @param buffer: AvbAtxUnlockCredential
+ *
+ * @param out_is_trusted: true or false
+ *
+ * @return 0 if authenticated unlock OK, -1 if not
+ */
+int rk_auth_unlock(void *buffer, bool *out_is_trusted);
+
 #ifdef __cplusplus
 }
 #endif
