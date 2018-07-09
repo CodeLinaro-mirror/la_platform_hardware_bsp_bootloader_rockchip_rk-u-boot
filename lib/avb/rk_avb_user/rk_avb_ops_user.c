@@ -314,13 +314,12 @@ static AvbIOResult rk_get_random(AvbAtxOps* atx_ops,
 	unsigned int seed;
 
 	seed = (unsigned int)get_timer(0);
+	srand(seed);
 	for (i = 0; i < num_bytes; i++) {
-		srand(seed);
 		output[i] = (uint8_t)(rand());
-		seed = (unsigned int)(output[i]);
 	}
 
-	return 0;
+	return AVB_IO_RESULT_OK;
 }
 
 /*read permanent attributes hash from efuse */
