@@ -657,7 +657,7 @@ static int fb_read_var(char *cmd, char *response,
 			ret = -1;
 		} else {
 			fb_add_number(response, chars_left,
-				      "0x%lu", dev_desc->blksz);
+				      "0x"LBAF"", dev_desc->blksz);
 		}
 #else
 		fb_add_string(response, chars_left, "not implemented", NULL);
