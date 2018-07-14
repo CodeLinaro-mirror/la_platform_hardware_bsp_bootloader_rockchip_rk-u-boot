@@ -28,7 +28,7 @@ extern "C" {
 #define ROLLBACK_MAX_SIZE 20
 #define LOCK_MASK 0x1
 #define UNLOCK_DISABLE_MASK 0x2
-#define VBOOT_STATE_SIZE    300
+#define VBOOT_STATE_SIZE    1000
 #define PERM_ATTR_SUCCESS_FLAG 1
 #define VBOOTKEY_SUCCESS_FLAG 1
 /* soc-v use the rsa2048 */
