@@ -292,8 +292,8 @@ static AvbIOResult get_unique_guid_for_partition(AvbOps *ops,
 }
 
 /* read permanent attributes from rpmb */
-AvbIOResult avb_read_perm_attr(AvbAtxOps* atx_ops,
-			       AvbAtxPermanentAttributes* attributes)
+static AvbIOResult avb_read_perm_attr(AvbAtxOps* atx_ops,
+				      AvbAtxPermanentAttributes* attributes)
 {
 	if (attributes != NULL) {
 #ifdef CONFIG_OPTEE_CLIENT
@@ -322,9 +322,21 @@ static AvbIOResult rk_get_random(AvbAtxOps* atx_ops,
 	return AVB_IO_RESULT_OK;
 }
 
+static void rk_set_key_version(AvbAtxOps* atx_ops,
+			       size_t rollback_index_location,
+			       uint64_t key_version)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_write_rollback_index(rollback_index_location, key_version)) {
+		avb_error("Fail to write rollback index!");
+	}
+#endif
+}
+
 /*read permanent attributes hash from efuse */
-AvbIOResult avb_read_perm_attr_hash(AvbAtxOps* atx_ops,
-				    uint8_t hash[AVB_SHA256_DIGEST_SIZE])
+static AvbIOResult avb_read_perm_attr_hash(
+		AvbAtxOps* atx_ops,
+		uint8_t hash[AVB_SHA256_DIGEST_SIZE])
 {
 #ifdef CONFIG_OPTEE_CLIENT
 	if (trusty_read_attribute_hash((uint32_t *)hash, AVB_SHA256_DIGEST_SIZE / 4))
@@ -716,7 +728,7 @@ int rk_avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 #endif
 }
 
-int rk_avb_read_all_rollback_index(char *buffer)
+static int rk_avb_read_all_rollback_index(char *buffer)
 {
 	AvbOps* ops;
 	uint64_t stored_rollback_index = 0;
@@ -789,8 +801,8 @@ int rk_avb_read_bootloader_locked_flag(uint8_t *flag)
 
 static int curr_device = -1;
 
-int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
-				      void *rb_index)
+static int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
+					     void *rb_index)
 {
 
 	struct mmc *mmc;
@@ -835,7 +847,7 @@ int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
 	return 0;
 }
 
-int rk_avb_get_bootloader_min_version(char *buffer)
+static int rk_avb_get_bootloader_min_version(char *buffer)
 {
 	uint32_t rb_index_uboot, rb_index_trust;
 
@@ -992,17 +1004,6 @@ int rk_avb_get_part_has_slot_info(const char *base_name)
 
 	free(part_name);
 	return part_num;
-}
-
-void rk_set_key_version(AvbAtxOps* atx_ops,
-			size_t rollback_index_location,
-			uint64_t key_version)
-{
-#ifdef CONFIG_OPTEE_CLIENT
-	if (trusty_write_rollback_index(rollback_index_location, key_version)) {
-		avb_error("Fail to write rollback index!");
-	}
-#endif
 }
 
 int rk_auth_unlock(void *buffer, bool *out_is_trusted)
