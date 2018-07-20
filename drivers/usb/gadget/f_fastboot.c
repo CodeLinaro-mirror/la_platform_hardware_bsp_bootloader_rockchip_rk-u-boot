@@ -1936,10 +1936,23 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #ifdef CONFIG_OPTEE_CLIENT
 		uint32_t ca_response_size = download_bytes;
 		uint32_t res = 0;
+		uint8_t lock_state = 0;
+
 		res = trusty_attest_set_ca((uint8_t *)CONFIG_FASTBOOT_BUF_ADDR,
 					   &ca_response_size);
-		if (res)
+		if (res) {
 			fastboot_tx_write_str("FAILtrusty_attest_set_ca failed");
+			return;
+		}
+
+		if (rk_avb_read_lock_state(&lock_state)) {
+			fastboot_tx_write_str("FAILread lock state failed");
+			return;
+		}
+
+		lock_state = (lock_state & LOCK_MASK) ? 0: 1;
+		if (trusty_write_device_locked_after_provision(lock_state))
+			fastboot_tx_write_str("FAILwrite locked after provision failed");
 		else
 			fastboot_tx_write_str("OKAY");
 #else
@@ -1971,6 +1984,11 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		if (rk_avb_write_lock_state(lock_state)) {
 			fastboot_tx_write_str("FAILwrite lock state failed");
 		} else {
+			if (trusty_write_device_locked_after_provision(1)) {
+				fastboot_tx_write_str("FAILwrite locked after provision failed");
+				return;
+			}
+
 			fastboot_tx_write_str("OKAY");
 #ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
 			fb_mmc_erase(USERDATA_PARTITION_NAME, response);
@@ -2022,6 +2040,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 						fastboot_tx_write_str("OKAYreset rollback index fail!");
 						return;
 					}
+
 					fastboot_tx_write_str("OKAY");
 				}
 			} else {
