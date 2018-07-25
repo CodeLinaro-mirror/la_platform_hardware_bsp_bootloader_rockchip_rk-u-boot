@@ -42,8 +42,8 @@
  * CRC32 code derived from work by Gary S. Brown.
  */
 
-#include <android_avb/avb_sysdeps.h>
-#include <android_avb/avb_util.h>
+#include "avb_sysdeps.h"
+#include "avb_util.h"
 
 /* Code taken from FreeBSD 8 */
 

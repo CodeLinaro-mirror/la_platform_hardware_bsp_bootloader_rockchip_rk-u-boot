@@ -20,3 +20,9 @@ config TPL_RK_AVB_LIBAVB_USER
 	  This config support the android things system to
 	  read/write hardware image, like vbmeta, misc, and
 	  so on. And it can provide some a/b and avb information
+
+config RK_AVB_LIBAVB_ENABLE_ATH_UNLOCK
+	bool "Rockchip AVB authenticated unlock support"
+	help
+	  This config support the android things system to
+	  enable authenticated unlock process.

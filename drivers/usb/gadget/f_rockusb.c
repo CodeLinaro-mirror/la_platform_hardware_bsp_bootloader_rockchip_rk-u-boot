@@ -5,6 +5,8 @@
  * SPDX-License-Identifier:	GPL-2.0+
  */
 
+#include <asm/io.h>
+#include <asm/arch/boot_mode.h>
 #include <rockusb.h>
 
 #define ROCKUSB_INTERFACE_CLASS	0xff
@@ -45,6 +47,8 @@ struct rk_flash_info {
 	u8	manufacturer;
 	u8	flash_mask;
 } __packed;
+
+static int rkusb_rst_code; /* The subcode in reset command (0xFF) */
 
 int g_dnl_bind_fixup(struct usb_device_descriptor *dev, const char *name)
 {
@@ -109,6 +113,14 @@ static int rkusb_check_lun(struct fsg_common *common)
 
 static void __do_reset(struct usb_ep *ep, struct usb_request *req)
 {
+	u32 boot_flag = BOOT_NORMAL;
+
+	if (rkusb_rst_code == 0x03)
+		boot_flag = BOOT_BROM_DOWNLOAD;
+
+	rkusb_rst_code = 0; /* restore to default */
+	writel(boot_flag, (void *)CONFIG_ROCKCHIP_BOOT_MODE_REG);
+
 	do_reset(NULL, 0, 0, NULL);
 }
 
@@ -120,6 +132,7 @@ static int rkusb_do_reset(struct fsg_common *common,
 	bh->inreq->complete = __do_reset;
 	bh->state = BUF_STATE_EMPTY;
 
+	rkusb_rst_code = !common->cmnd[1] ? 0xff : common->cmnd[1];
 	return 0;
 }
 
@@ -138,8 +151,14 @@ static int rkusb_do_read_flash_id(struct fsg_common *common,
 {
 	u8 *buf = (u8 *)bh->buf;
 	u32 len = common->data_size;
+	enum if_type type = ums[common->lun].block_dev.if_type;
 
-	memcpy((void *)&buf[0], "EMMC ", 5);
+	if (type == IF_TYPE_MMC)
+		memcpy((void *)&buf[0], "EMMC ", 5);
+	else if (type == IF_TYPE_RKNAND)
+		memcpy((void *)&buf[0], "NAND ", 5);
+	else
+		memcpy((void *)&buf[0], "UNKN ", 5); /* unknown */
 
 	/* Set data xfer size */
 	common->residue = common->data_size_from_cmnd = len;
@@ -232,12 +251,16 @@ static int rkusb_do_read_capacity(struct fsg_common *common,
 {
 	u8 *buf = (u8 *)bh->buf;
 	u32 len = common->data_size;
+	enum if_type type = ums[common->lun].block_dev.if_type;
 
 	/*
 	 * bit[0]: Direct LBA, 0: Disabled;
-	 * bit[1:63}: Reserved.
+	 * bit[1]: Vendor Storage API, 0: default;
+	 * bit[2]: First 4M Access, 0: Disabled;
+	 * bit[3:63}: Reserved.
 	 */
 	memset((void *)&buf[0], 0, len);
+	buf[0] = (type == IF_TYPE_MMC) ? (BIT(2) | BIT(0)) : BIT(0);
 
 	/* Set data xfer size */
 	common->residue = common->data_size_from_cmnd = len;

@@ -7,7 +7,10 @@
 #ifndef RK_AVB_OPS_USER_H_
 #define RK_AVB_OPS_USER_H_
 
-#include <android_avb/avb_atx_validate.h>
+#define AVB_AB_I_UNDERSTAND_LIBAVB_AB_IS_DEPRECATED
+#include <libavb/libavb.h>
+#include <libavb_ab/libavb_ab.h>
+#include <libavb_atx/libavb_atx.h>
 
 #ifdef __cplusplus
 extern "C" {
@@ -25,14 +28,46 @@ extern "C" {
 #define ROLLBACK_MAX_SIZE 20
 #define LOCK_MASK 0x1
 #define UNLOCK_DISABLE_MASK 0x2
-#define VBOOT_STATE_SIZE    300
+#define VBOOT_STATE_SIZE    1000
 #define PERM_ATTR_SUCCESS_FLAG 1
 #define VBOOTKEY_SUCCESS_FLAG 1
 /* soc-v use the rsa2048 */
-#define VBOOT_KEY_SIZE   512
+#define VBOOT_KEY_SIZE   768
 #define RPMB_BASE_ADDR		(64*1024/256)
 #define UBOOT_RB_INDEX_OFFSET 24
 #define TRUST_RB_INDEX_OFFSET 28
+#define AVB_VBMETA_PUBLIC_KEY_VALIDATE
+
+/* Allocates an AvbOps instance suitable for use in Android userspace
+ * on the device. Returns NULL on OOM.
+ *
+ * The returned AvbOps has the following characteristics:
+ *
+ * - The read_from_partition(), write_to_partition(), and
+ *   get_size_of_partition() operations are implemented, however for
+ *   these operations to work the fstab file on the device must have a
+ *   /misc entry using a by-name device file scheme and the containing
+ *   by-name/ subdirectory must have files for other partitions.
+ *
+ * - The remaining operations are implemented and never fails and
+ *   return the following values:
+ *   - validate_vbmeta_public_key(): always returns |true|.
+ *   - read_rollback_index(): returns 0 for any roolback index.
+ *   - write_rollback_index(): no-op.
+ *   - read_is_device_unlocked(): always returns |true|.
+ *   - get_unique_guid_for_partition(): always returns the empty string.
+ *
+ * - The |ab_ops| member will point to a valid AvbABOps instance
+ *   implemented via libavb_ab/. This should only be used if the AVB
+ *   A/B stack is used on the device. This is what is used in
+ *   bootctrl.avb boot control implementation.
+ *
+ * Free with avb_ops_user_free().
+ */
+AvbOps* avb_ops_user_new(void);
+
+/* Frees an AvbOps instance previously allocated with avb_ops_device_new(). */
+void avb_ops_user_free(AvbOps* ops);
 
 /**
  * Provided to fastboot to read how many slot in this system.
@@ -255,9 +290,39 @@ int rk_avb_get_part_has_slot_info(const char *base_name);
 
 AvbABFlowResult rk_avb_ab_slot_select(AvbABOps* ab_ops,char select_slot[]);
 
-void rk_set_key_version(AvbAtxOps* atx_ops,
-			size_t rollback_index_location,
-			uint64_t key_version);
+AvbIOResult write_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked);
+
+/**
+ * authenticated unlock
+ *
+ * @param buffer: AvbAtxUnlockCredential
+ *
+ * @param out_is_trusted: true or false
+ *
+ * @return 0 if authenticated unlock OK, -1 if not
+ */
+int rk_auth_unlock(void *buffer, bool *out_is_trusted);
+
+/**
+ * generate unlock challenge
+ *
+ * @param buffer: AvbAtxUnlockChallenge
+ *
+ * @param challenge_len: Challenge length
+ *
+ * @param out_is_trusted: true or false
+ *
+ * @return 0 if generate unlock challenge OK, -1 if not
+ */
+int rk_generate_unlock_challenge(void *buffer, uint32_t *challenge_len);
+
+
+/**
+ * reset rollback index
+ *
+ * @return 0 if reset rollback index OK, -1 if not
+ */
+int rk_reset_rollback_index(void);
 
 #ifdef __cplusplus
 }

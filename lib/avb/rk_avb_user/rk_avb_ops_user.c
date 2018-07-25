@@ -14,15 +14,391 @@
 #include <mmc.h>
 #include <blk.h>
 #include <part.h>
-#include <android_avb/avb_ops_user.h>
-#include <android_avb/libavb_ab.h>
-#include <android_avb/avb_atx_validate.h>
-#include <android_avb/avb_atx_types.h>
 #include <optee_include/OpteeClientInterface.h>
 #include <optee_include/tee_api_defines.h>
-#include <android_avb/avb_vbmeta_image.h>
-#include <android_avb/avb_atx_validate.h>
 #include <android_avb/rk_avb_ops_user.h>
+
+static void byte_to_block(int64_t *offset,
+			  size_t *num_bytes,
+			  lbaint_t *offset_blk,
+			  lbaint_t *blkcnt)
+{
+	*offset_blk = (lbaint_t)(*offset / 512);
+	if (*num_bytes % 512 == 0) {
+		if (*offset % 512 == 0) {
+			*blkcnt = (lbaint_t)(*num_bytes / 512);
+		} else {
+			*blkcnt = (lbaint_t)(*num_bytes / 512) + 1;
+		}
+	} else {
+		if (*offset % 512 == 0) {
+			*blkcnt = (lbaint_t)(*num_bytes / 512) + 1;
+		} else {
+			if ((*offset % 512) + (*num_bytes % 512) < 512 ||
+			    (*offset % 512) + (*num_bytes % 512) == 512) {
+				*blkcnt = (lbaint_t)(*num_bytes / 512) + 1;
+			} else {
+				*blkcnt = (lbaint_t)(*num_bytes / 512) + 2;
+			}
+		}
+	}
+}
+
+static AvbIOResult read_from_partition(AvbOps* ops,
+                                       const char* partition,
+                                       int64_t offset,
+                                       size_t num_bytes,
+                                       void* buffer,
+                                       size_t* out_num_read)
+{
+	char *dev_iface = "mmc";
+	int dev_num = 0;
+	struct blk_desc *dev_desc;
+	lbaint_t offset_blk, blkcnt;
+	disk_partition_t part_info;
+
+	byte_to_block(&offset, &num_bytes, &offset_blk, &blkcnt);
+	dev_desc = blk_get_dev(dev_iface, dev_num);
+	if (!dev_desc) {
+		printf("Could not find %s %d\n", dev_iface, dev_num);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if (part_get_info_by_name(dev_desc, partition, &part_info) < 0) {
+		printf("Could not find \"%s\" partition\n", partition);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if((offset % 512 == 0) && (num_bytes % 512 == 0)) {
+		blk_dread(dev_desc, part_info.start + offset_blk, blkcnt, buffer);
+		*out_num_read = blkcnt * 512;
+	} else {
+		char *buffer_temp;
+		buffer_temp = malloc(512 * blkcnt);
+		if (buffer_temp == NULL) {
+			printf("malloc error!\n");
+			return AVB_IO_RESULT_ERROR_OOM;
+		}
+		blk_dread(dev_desc, part_info.start + offset_blk, blkcnt, buffer_temp);
+		memcpy(buffer, buffer_temp + (offset % 512), num_bytes);
+		*out_num_read = num_bytes;
+		free(buffer_temp);
+	}
+
+	return AVB_IO_RESULT_OK;
+}
+
+static AvbIOResult write_to_partition(AvbOps* ops,
+                                      const char* partition,
+                                      int64_t offset,
+                                      size_t num_bytes,
+                                      const void* buffer)
+{
+	const char *dev_iface = "mmc";
+	int dev_num = 0;
+	struct blk_desc *dev_desc;
+	char *buffer_temp;
+	disk_partition_t part_info;
+	lbaint_t offset_blk, blkcnt;
+
+	byte_to_block(&offset, &num_bytes, &offset_blk, &blkcnt);
+	buffer_temp = malloc(512 * blkcnt);
+	if (buffer_temp == NULL) {
+		printf("malloc error!\n");
+		return AVB_IO_RESULT_ERROR_OOM;
+	}
+	memset(buffer_temp, 0, 512 * blkcnt);
+	dev_desc = blk_get_dev(dev_iface, dev_num);
+	if (!dev_desc) {
+		printf("Could not find %s %d\n", dev_iface, dev_num);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if (part_get_info_by_name(dev_desc, partition, &part_info) < 0) {
+		printf("Could not find \"%s\" partition\n", partition);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if ((offset % 512 != 0) && (num_bytes % 512) != 0) {
+		blk_dread(dev_desc, part_info.start + offset_blk, blkcnt, buffer_temp);
+	}
+
+	memcpy(buffer_temp, buffer + (offset % 512), num_bytes);
+	blk_dwrite(dev_desc, part_info.start + offset_blk, blkcnt, buffer);
+	free(buffer_temp);
+
+	return AVB_IO_RESULT_OK;
+}
+
+static AvbIOResult validate_vbmeta_public_key(
+	AvbOps *ops,
+	const uint8_t *public_key_data,
+	size_t public_key_length,
+	const uint8_t *public_key_metadata,
+	size_t public_key_metadata_length,
+	bool *out_is_trusted)
+{
+#ifdef AVB_VBMETA_PUBLIC_KEY_VALIDATE
+	if (out_is_trusted != NULL) {
+		avb_atx_validate_vbmeta_public_key(ops,
+						   public_key_data,
+						   public_key_length,
+						   public_key_metadata,
+						   public_key_metadata_length,
+						   out_is_trusted);
+	}
+#else
+	if (out_is_trusted != NULL) {
+		*out_is_trusted = true;
+	}
+#endif
+	return AVB_IO_RESULT_OK;
+}
+
+static AvbIOResult read_rollback_index(AvbOps *ops,
+                                       size_t rollback_index_location,
+                                       uint64_t *out_rollback_index)
+{
+	if (out_rollback_index != NULL) {
+#ifdef CONFIG_OPTEE_CLIENT
+		int ret;
+		ret = trusty_read_rollback_index(rollback_index_location,
+						 out_rollback_index);
+		if (ret == TEE_ERROR_GENERIC) {
+			*out_rollback_index = 0;
+			ret = trusty_write_rollback_index(rollback_index_location,
+							  *out_rollback_index);
+			if (ret != 0) {
+				printf("%s: init rollback index error\n", __FILE__);
+				return AVB_IO_RESULT_ERROR_IO;
+			}
+			ret = trusty_read_rollback_index(rollback_index_location,
+							 out_rollback_index);
+			if (ret == 0)
+				return AVB_IO_RESULT_OK;
+		} else if (ret == 0) {
+			return AVB_IO_RESULT_OK;
+		} else {
+			printf("trusty_read_rollback_index ret = %x\n", ret);
+			return AVB_IO_RESULT_ERROR_IO;
+		}
+#endif
+	}
+	return AVB_IO_RESULT_ERROR_IO;
+}
+
+static AvbIOResult write_rollback_index(AvbOps *ops,
+                                        size_t rollback_index_location,
+                                        uint64_t rollback_index)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_write_rollback_index(rollback_index_location, rollback_index)) {
+		printf("%s: Fail to write rollback index\n", __FILE__);
+		return AVB_IO_RESULT_ERROR_IO;
+	}
+	return AVB_IO_RESULT_OK;
+#endif
+	return AVB_IO_RESULT_ERROR_IO;
+}
+
+static AvbIOResult read_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked)
+{
+	if (out_is_unlocked != NULL) {
+#ifdef CONFIG_OPTEE_CLIENT
+		int ret;
+
+		ret = trusty_read_lock_state((uint8_t *)out_is_unlocked);
+		if (ret == TEE_ERROR_GENERIC) {
+			*out_is_unlocked = 1;
+			if (trusty_write_lock_state(*out_is_unlocked)) {
+				printf("%s: init lock state error\n", __FILE__);
+				return AVB_IO_RESULT_ERROR_IO;
+			}
+
+			ret = trusty_read_lock_state((uint8_t *)out_is_unlocked);
+			if(ret == 0)
+				return 0;
+		} else if (ret == 0) {
+			return AVB_IO_RESULT_OK;
+		} else {
+			printf("read_is_device_unlocked ret = %x\n", ret);
+			return AVB_IO_RESULT_ERROR_IO;
+		}
+#endif
+	}
+	return AVB_IO_RESULT_ERROR_IO;
+}
+
+AvbIOResult write_is_device_unlocked(AvbOps *ops, bool *out_is_unlocked)
+{
+	if (out_is_unlocked != NULL) {
+#ifdef CONFIG_OPTEE_CLIENT
+		if (trusty_write_lock_state(*out_is_unlocked)) {
+			printf("%s: Fail to write lock state\n", __FILE__);
+			return AVB_IO_RESULT_ERROR_IO;
+		}
+		return AVB_IO_RESULT_OK;
+#endif
+	}
+	return AVB_IO_RESULT_ERROR_IO;
+}
+
+static AvbIOResult get_size_of_partition(AvbOps *ops,
+                                         const char *partition,
+                                         uint64_t *out_size_in_bytes)
+{
+	const char *dev_iface = "mmc";
+	int dev_num = 0;
+	struct blk_desc *dev_desc;
+	disk_partition_t part_info;
+
+	dev_desc = blk_get_dev(dev_iface, dev_num);
+	if (!dev_desc) {
+		printf("Could not find %s %d\n", dev_iface, dev_num);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if (part_get_info_by_name(dev_desc, partition, &part_info) < 0) {
+		printf("Could not find \"%s\" partition\n", partition);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+	*out_size_in_bytes = (part_info.size) * 512;
+	return AVB_IO_RESULT_OK;
+}
+
+static AvbIOResult get_unique_guid_for_partition(AvbOps *ops,
+                                                 const char *partition,
+                                                 char *guid_buf,
+                                                 size_t guid_buf_size)
+{
+	const char *dev_iface = "mmc";
+	int dev_num = 0;
+	struct blk_desc *dev_desc;
+	disk_partition_t part_info;
+	dev_desc = blk_get_dev(dev_iface, dev_num);
+	if (!dev_desc) {
+		printf("Could not find %s %d\n", dev_iface, dev_num);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+
+	if (part_get_info_by_name(dev_desc, partition, &part_info) < 0) {
+		printf("Could not find \"%s\" partition\n", partition);
+		return AVB_IO_RESULT_ERROR_NO_SUCH_PARTITION;
+	}
+	if (guid_buf != NULL && guid_buf_size > 0) {
+		memcpy(guid_buf, part_info.uuid, guid_buf_size);
+	}
+	return AVB_IO_RESULT_OK;
+}
+
+/* read permanent attributes from rpmb */
+static AvbIOResult avb_read_perm_attr(AvbAtxOps* atx_ops,
+				      AvbAtxPermanentAttributes* attributes)
+{
+	if (attributes != NULL) {
+#ifdef CONFIG_OPTEE_CLIENT
+		trusty_read_permanent_attributes((uint8_t *)attributes,
+						 sizeof(struct AvbAtxPermanentAttributes));
+		return AVB_IO_RESULT_OK;
+#endif
+	}
+
+	return -1;
+}
+
+static AvbIOResult rk_get_random(AvbAtxOps* atx_ops,
+				 size_t num_bytes,
+				 uint8_t* output)
+{
+	int i;
+	unsigned int seed;
+
+	seed = (unsigned int)get_timer(0);
+	srand(seed);
+	for (i = 0; i < num_bytes; i++) {
+		output[i] = (uint8_t)(rand());
+	}
+
+	return AVB_IO_RESULT_OK;
+}
+
+static void rk_set_key_version(AvbAtxOps* atx_ops,
+			       size_t rollback_index_location,
+			       uint64_t key_version)
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_write_rollback_index(rollback_index_location, key_version)) {
+		avb_error("Fail to write rollback index!");
+	}
+#endif
+}
+
+/*read permanent attributes hash from efuse */
+static AvbIOResult avb_read_perm_attr_hash(
+		AvbAtxOps* atx_ops,
+		uint8_t hash[AVB_SHA256_DIGEST_SIZE])
+{
+#ifdef CONFIG_OPTEE_CLIENT
+	if (trusty_read_attribute_hash((uint32_t *)hash, AVB_SHA256_DIGEST_SIZE / 4))
+		return -1;
+#else
+	avb_error("Please open the macro!\n");
+	return -1;
+#endif
+	return AVB_IO_RESULT_OK;
+}
+
+AvbOps* avb_ops_user_new(void) {
+  AvbOps* ops;
+
+  ops = calloc(1, sizeof(AvbOps));
+  if (ops == NULL) {
+    avb_error("Error allocating memory for AvbOps.\n");
+    goto out;
+  }
+
+  ops->ab_ops = calloc(1, sizeof(AvbABOps));
+  if (ops->ab_ops == NULL) {
+    avb_error("Error allocating memory for AvbABOps.\n");
+    free(ops);
+    goto out;
+  }
+
+  ops->atx_ops = calloc(1, sizeof(AvbAtxOps));
+  if (ops->atx_ops == NULL) {
+    avb_error("Error allocating memory for AvbAtxOps.\n");
+    free(ops->ab_ops);
+    free(ops);
+    goto out;
+  }
+  ops->ab_ops->ops = ops;
+  ops->atx_ops->ops = ops;
+
+  ops->read_from_partition = read_from_partition;
+  ops->write_to_partition = write_to_partition;
+  ops->validate_vbmeta_public_key = validate_vbmeta_public_key;
+  ops->read_rollback_index = read_rollback_index;
+  ops->write_rollback_index = write_rollback_index;
+  ops->read_is_device_unlocked = read_is_device_unlocked;
+  ops->get_unique_guid_for_partition = get_unique_guid_for_partition;
+  ops->get_size_of_partition = get_size_of_partition;
+  ops->ab_ops->read_ab_metadata = avb_ab_data_read;
+  ops->ab_ops->write_ab_metadata = avb_ab_data_write;
+  ops->atx_ops->read_permanent_attributes = avb_read_perm_attr;
+  ops->atx_ops->read_permanent_attributes_hash = avb_read_perm_attr_hash;
+  ops->atx_ops->set_key_version = rk_set_key_version;
+  ops->atx_ops->get_random = rk_get_random;
+
+out:
+  return ops;
+}
+
+
+void avb_ops_user_free(AvbOps* ops) {
+  free(ops->ab_ops);
+  free(ops->atx_ops);
+  free(ops);
+}
 
 /* rk used */
 int rk_avb_read_slot_count(char *slot_count)
@@ -166,8 +542,8 @@ int rk_avb_read_flash_lock_state(uint8_t *flash_lock_state)
 		}
 
 		ret = trusty_read_flash_lock_state(flash_lock_state);
-		if (ret == 0)
-			return 0;
+
+		return ret;
 	} else if (ret == 0) {
 		return 0;
 	} else {
@@ -222,8 +598,8 @@ int rk_avb_read_lock_state(uint8_t *lock_state)
 		}
 
 		ret = trusty_read_lock_state(lock_state);
-		if (ret == 0)
-			return 0;
+
+		return ret;
 	} else if (ret == 0) {
 		return 0;
 	} else {
@@ -264,8 +640,8 @@ int rk_avb_read_perm_attr_flag(uint8_t *flag)
 		}
 
 		ret = trusty_read_permanent_attributes_flag(flag);
-		if (ret == 0)
-			return 0;
+
+		return ret;
 	} else if (ret == 0) {
 		return 0;
 	} else {
@@ -352,7 +728,7 @@ int rk_avb_write_attribute_hash(uint8_t *buf, uint8_t length)
 #endif
 }
 
-int rk_avb_read_all_rollback_index(char *buffer)
+static int rk_avb_read_all_rollback_index(char *buffer)
 {
 	AvbOps* ops;
 	uint64_t stored_rollback_index = 0;
@@ -425,8 +801,8 @@ int rk_avb_read_bootloader_locked_flag(uint8_t *flag)
 
 static int curr_device = -1;
 
-int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
-				      void *rb_index)
+static int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
+					     void *rb_index)
 {
 
 	struct mmc *mmc;
@@ -471,7 +847,7 @@ int rk_bootloader_rollback_index_read(uint32_t offset, uint32_t bytes,
 	return 0;
 }
 
-int rk_avb_get_bootloader_min_version(char *buffer)
+static int rk_avb_get_bootloader_min_version(char *buffer)
 {
 	uint32_t rb_index_uboot, rb_index_trust;
 
@@ -494,25 +870,14 @@ int rk_avb_get_bootloader_min_version(char *buffer)
 
 void rk_avb_get_at_vboot_state(char *buf)
 {
-	char *temp_buffer;
 	char temp_flag = 0;
-	char crlf[2] = {'\n', 0};
 	char *lock_val = NULL;
-	char *unlocK_dis_val = NULL;
+	char *unlock_dis_val = NULL;
 	char *perm_attr_flag = NULL;
 	char *bootloader_locked_flag = NULL;
-	char *lock_state = "bootloader-locked=";
-	char *btld_min_ver = "bootloader-min-versions=";
-	char *avb_perm_attr_set = "avb-perm-attr-set=";
-	char *avb_lock = "avb-locked=";
-	char *avb_unlock_dis = "avb-unlock-disabled=";
-	char *avb_min_ver = "avb-min-versions=";
-
-	temp_buffer = malloc(VBOOT_STATE_SIZE);
-	if (!temp_buffer) {
-		avb_error("No buff to malloc!");
-		return;
-	}
+	char *rollback_indices;
+	char min_versions[ROLLBACK_MAX_SIZE+1];
+	int n;
 
 	if (rk_avb_read_perm_attr_flag((uint8_t *)&temp_flag)) {
 		avb_error("Can not read perm_attr_flag!");
@@ -520,19 +885,16 @@ void rk_avb_get_at_vboot_state(char *buf)
 	} else {
 		perm_attr_flag = temp_flag ? "1" : "0";
 	}
-	sprintf(buf, "%s%s%s%s", buf, avb_perm_attr_set, perm_attr_flag, crlf);
 
 	temp_flag = 0;
 	if (rk_avb_read_lock_state((uint8_t *)&temp_flag)) {
 		avb_error("Can not read lock state!");
 		lock_val = "";
-		unlocK_dis_val = "";
+		unlock_dis_val = "";
 	} else {
 		lock_val = (temp_flag & LOCK_MASK) ? "0" : "1";
-		unlocK_dis_val = (temp_flag & UNLOCK_DISABLE_MASK) ? "1" : "0";
+		unlock_dis_val = (temp_flag & UNLOCK_DISABLE_MASK) ? "1" : "0";
 	}
-	sprintf(buf, "%s%s%s%s%s%s%s", buf, avb_lock, lock_val, crlf,
-		avb_unlock_dis, unlocK_dis_val, crlf);
 
 	temp_flag = 0;
 	if (rk_avb_read_bootloader_locked_flag((uint8_t *)&temp_flag)) {
@@ -541,19 +903,40 @@ void rk_avb_get_at_vboot_state(char *buf)
 	} else {
 		bootloader_locked_flag = temp_flag ? "1" : "0";
 	}
-	sprintf(buf, "%s%s%s%s", buf, lock_state, bootloader_locked_flag, crlf);
 
-	if (rk_avb_read_all_rollback_index(temp_buffer))
-		avb_error("Can not avb_min_ver!");
-	sprintf(buf, "%s%s%s%s", buf, avb_min_ver, temp_buffer, crlf);
+	rollback_indices = malloc(VBOOT_STATE_SIZE);
+	if (!rollback_indices) {
+		avb_error("No buff to malloc!");
+		return;
+	}
+
+	memset(rollback_indices, 0, VBOOT_STATE_SIZE);
+	if (rk_avb_read_all_rollback_index(rollback_indices))
+		avb_error("Can not read avb_min_ver!");
 
 	/* bootloader-min-versions */
-	memset(temp_buffer, 0, ARRAY_SIZE(temp_buffer));
-	if (rk_avb_get_bootloader_min_version(temp_buffer))
+	if (rk_avb_get_bootloader_min_version(min_versions))
 		avb_error("Call rk_avb_get_bootloader_min_version error!");
 
-	sprintf(buf, "%s%s%s%s", buf, btld_min_ver, temp_buffer, crlf);
-	free(temp_buffer);
+	n = snprintf(buf, VBOOT_STATE_SIZE - 1,
+		     "avb-perm-attr-set=%s\n"
+		     "avb-locked=%s\n"
+		     "avb-unlock-disabled=%s\n"
+		     "bootloader-locked=%s\n"
+		     "avb-min-versions=%s\n"
+		     "bootloader-min-versions=%s\n",
+		     perm_attr_flag,
+		     lock_val,
+		     unlock_dis_val,
+		     bootloader_locked_flag,
+		     rollback_indices,
+		     min_versions);
+	if (n >= VBOOT_STATE_SIZE) {
+		avb_error("The VBOOT_STATE buf is truncated\n");
+		buf[VBOOT_STATE_SIZE - 1] = 0;
+	}
+	debug("The vboot state buf is %s\n", buf);
+	free(rollback_indices);
 }
 
 int rk_avb_get_ab_info(AvbABData* ab_data)
@@ -623,13 +1006,82 @@ int rk_avb_get_part_has_slot_info(const char *base_name)
 	return part_num;
 }
 
-void rk_set_key_version(AvbAtxOps* atx_ops,
-			size_t rollback_index_location,
-			uint64_t key_version)
+int rk_auth_unlock(void *buffer, bool *out_is_trusted)
 {
-#ifdef CONFIG_OPTEE_CLIENT
-	if (trusty_write_rollback_index(rollback_index_location, key_version)) {
-		avb_error("Fail to write rollback index!");
+	AvbOps* ops;
+
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		avb_error("avb_ops_user_new() failed!");
+		return -1;
 	}
-#endif
+
+	if (avb_atx_validate_unlock_credential(ops->atx_ops,
+					       (AvbAtxUnlockCredential *)buffer,
+					       out_is_trusted)) {
+		avb_ops_user_free(ops);
+		return -1;
+	}
+
+	avb_ops_user_free(ops);
+	if (*out_is_trusted == true)
+		return 0;
+	else
+		return -1;
+}
+
+int rk_generate_unlock_challenge(void *buffer, uint32_t *challenge_len)
+{
+	AvbOps* ops;
+	AvbIOResult result = AVB_IO_RESULT_OK;
+
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		avb_error("avb_ops_user_new() failed!");
+		return -1;
+	}
+
+	result = avb_atx_generate_unlock_challenge(ops->atx_ops,
+						   (AvbAtxUnlockChallenge *)buffer);
+	avb_ops_user_free(ops);
+	*challenge_len = sizeof(AvbAtxUnlockChallenge);
+	if (result == AVB_IO_RESULT_OK)
+		return 0;
+	else
+		return -1;
+}
+
+int rk_reset_rollback_index(void)
+{
+	AvbOps* ops;
+	int n = 0;
+
+	ops = avb_ops_user_new();
+	if (ops == NULL) {
+		avb_error("avb_ops_user_new() failed!");
+		return -1;
+	}
+
+	if (ops->write_rollback_index(ops, AVB_ATX_PIK_VERSION_LOCATION, 0)) {
+		avb_error("Fail to reset PIK VERSION!");
+		goto out;
+	}
+
+	if (ops->write_rollback_index(ops, AVB_ATX_PSK_VERSION_LOCATION, 0)) {
+		avb_error("Fail to reset PSK VERSION!");
+		goto out;
+	}
+
+	for (n = 0; n < AVB_MAX_NUMBER_OF_ROLLBACK_INDEX_LOCATIONS; n++) {
+		if (ops->write_rollback_index(ops, n, 0)) {
+			avb_error("Fail to reset vbmeta VERSION!");
+			goto out;
+		}
+	}
+
+	avb_ops_user_free(ops);
+	return 0;
+out:
+	avb_ops_user_free(ops);
+	return -1;
 }

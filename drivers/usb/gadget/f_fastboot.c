@@ -24,7 +24,6 @@
 #include <version.h>
 #include <g_dnl.h>
 #include <fs.h>
-#include <android_avb/avb_ops_user.h>
 #include <android_avb/rk_avb_ops_user.h>
 #include <dm/uclass.h>
 #include <power/fuel_gauge.h>
@@ -39,6 +38,7 @@
 #endif
 
 #define FASTBOOT_VERSION		"0.4"
+#define USERDATA_PARTITION_NAME         "userdata"
 
 #define FASTBOOT_INTERFACE_CLASS	0xff
 #define FASTBOOT_INTERFACE_SUB_CLASS	0x42
@@ -657,7 +657,7 @@ static int fb_read_var(char *cmd, char *response,
 			ret = -1;
 		} else {
 			fb_add_number(response, chars_left,
-				      "0x%lu", dev_desc->blksz);
+				      "0x"LBAF"", dev_desc->blksz);
 		}
 #else
 		fb_add_string(response, chars_left, "not implemented", NULL);
@@ -707,15 +707,12 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "0", NULL);
-			ret = -1;
 			break;
 		}
 
 		charging = fuel_gauge_get_chrg_online(fg);
 		if (charging < 0) {
 			fb_add_string(response, chars_left, "0", NULL);
-			ret = -1;
-			break;
 		} else {
 			fb_add_string(response, chars_left, "1", NULL);
 		}
@@ -731,7 +728,6 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "0mv", NULL);
-			ret = -1;
 			break;
 		}
 
@@ -751,15 +747,12 @@ static int fb_read_var(char *cmd, char *response,
 		/* Get fuel gauge */
 		if (uclass_get_device(UCLASS_FG, 0, &fg)) {
 			fb_add_string(response, chars_left, "no", NULL);
-			ret = -1;
 			break;
 		}
 
 		soc = fuel_gauge_get_soc(fg);
 		if (soc < 0 || soc > 100) {
 			fb_add_string(response, chars_left, "no", NULL);
-			ret = -1;
-			break;
 		} else {
 			fb_add_string(response, chars_left, "yes", NULL);
 		}
@@ -1393,8 +1386,8 @@ static void cb_getvar(struct usb_ep *ep, struct usb_request *req)
 
 		if (fb_getvar_single(cmd, &response[strlen(response)],
 				     chars_left) < 0) {
-			strcpy(cmd, "FAILunknown variable");
-			strncat(cmd, &response[strlen(response)], chars_left);
+			strcpy(cmd, "FAIL");
+			strncat(cmd, response, strlen(response));
 			fastboot_tx_write_str(cmd);
 			return;
 		}
@@ -1953,30 +1946,87 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		fastboot_tx_write_str("FAILnot implemented");
 		return;
 #endif
+	}  else if (strncmp("at-get-vboot-unlock-challenge", cmd + 4, 29) == 0) {
+#ifdef CONFIG_RK_AVB_LIBAVB_USER
+		uint32_t challenge_len = 0;
+		int ret = 0;
+
+		ret = rk_generate_unlock_challenge((void *)CONFIG_FASTBOOT_BUF_ADDR, &challenge_len);
+		if (ret == 0) {
+			upload_size = challenge_len;
+			fastboot_tx_write_str("OKAY");
+		} else {
+			fastboot_tx_write_str("FAILgenerate unlock challenge fail!");
+		}
+#else
+		fastboot_tx_write_str("FAILnot implemented");
+		return;
+#endif
 	} else if (strncmp("at-lock-vboot", cmd + 4, 13) == 0) {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
+		char response[FASTBOOT_RESPONSE_LEN] = {0};
+
 		lock_state = 0;
-		if (rk_avb_write_lock_state(lock_state))
+		if (rk_avb_write_lock_state(lock_state)) {
 			fastboot_tx_write_str("FAILwrite lock state failed");
-		else
+		} else {
 			fastboot_tx_write_str("OKAY");
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+			fb_mmc_erase(USERDATA_PARTITION_NAME, response);
+#endif
+
+#ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
+			fb_nand_erase(USERDATA_PARTITION_NAME, response);
+#endif
+			printf("Device erase response: %s\n", response);
+		}
 #else
 		fastboot_tx_write_str("FAILnot implemented");
 #endif
 	} else if (strncmp("at-unlock-vboot", cmd + 4, 15) == 0) {
 #ifdef CONFIG_RK_AVB_LIBAVB_USER
 		uint8_t lock_state;
+		bool out_is_trusted = true;
+		char response[FASTBOOT_RESPONSE_LEN] = {0};
+
 		if (rk_avb_read_lock_state(&lock_state))
 			fastboot_tx_write_str("FAILlock sate read failure");
 		if (lock_state >> 1 == 1) {
 			fastboot_tx_write_str("FAILThe vboot is disable!");
 		} else {
 			lock_state = 1;
-			if (rk_avb_write_lock_state(lock_state))
-				fastboot_tx_write_str("FAILwrite lock state failed");
-			else
-				fastboot_tx_write_str("OKAY");
+
+#ifdef CONFIG_RK_AVB_LIBAVB_ENABLE_ATH_UNLOCK
+			if (rk_auth_unlock((void *)CONFIG_FASTBOOT_BUF_ADDR,
+					   &out_is_trusted)) {
+				printf("rk_auth_unlock ops error!\n");
+				fastboot_tx_write_str("FAILrk_auth_unlock ops error!");
+				return;
+			}
+#endif
+			if (out_is_trusted == true) {
+				if (rk_avb_write_lock_state(lock_state)) {
+					fastboot_tx_write_str("FAILwrite lock state failed");
+				} else {
+#ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
+					fb_mmc_erase(USERDATA_PARTITION_NAME, response);
+#endif
+
+#ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
+					fb_nand_erase(USERDATA_PARTITION_NAME, response);
+#endif
+					printf("Device erase response: %s\n", response);
+					if (rk_reset_rollback_index()) {
+						printf("Reset rollback index fail!\n");
+						fastboot_tx_write_str("OKAYreset rollback index fail!");
+						return;
+					}
+					fastboot_tx_write_str("OKAY");
+				}
+			} else {
+				fastboot_tx_write_str("FAILauthenticated unlock fail");
+			}
 		}
 #else
 		fastboot_tx_write_str("FAILnot implemented");
@@ -2001,7 +2051,6 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 		sha256_context ctx;
 		uint8_t digest[SHA256_SUM_LEN];
 		uint8_t flag = 0;
-		unsigned int *digest_temp;
 		int i;
 
 		if (download_bytes != VBOOT_KEY_SIZE) {
@@ -2020,11 +2069,6 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 			printf("The vbootkey hash has been written!\n");
 			fastboot_tx_write_str("OKAY");
 			return;
-		}
-
-		digest_temp = (unsigned int *)CONFIG_FASTBOOT_BUF_ADDR;
-		for (i = 0; i < VBOOT_KEY_SIZE / sizeof(unsigned int); i++) {
-			digest_temp[i] = cpu_to_be32(digest_temp[i]);
 		}
 
 		sha256_starts(&ctx);
