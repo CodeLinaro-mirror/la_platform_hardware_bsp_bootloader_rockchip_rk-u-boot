@@ -529,8 +529,10 @@ static int rk322x_usb2phy_tuning(struct rockchip_usb2phy *rphy)
 	int ret = 0;
 
 	/* Open pre-emphasize in non-chirp state for PHY0 otg port */
-	if (rphy->phy_cfg->reg == 0x760)
-		ret = writel(0x00070004, base + 0x76c);
+	if (rphy->phy_cfg->reg == 0x760) {
+		ret = writel(0xc0070004, base + 0x76c);
+		ret = writel(0x00010000, base + 0x770);
+	}
 
 	return ret;
 }

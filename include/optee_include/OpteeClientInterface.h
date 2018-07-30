@@ -19,6 +19,8 @@ uint32_t trusty_read_permanent_attributes(uint8_t *attributes, uint32_t size);
 uint32_t trusty_write_permanent_attributes(uint8_t *attributes, uint32_t size);
 uint32_t trusty_read_lock_state(uint8_t *lock_state);
 uint32_t trusty_write_lock_state(uint8_t lock_state);
+uint32_t trusty_read_device_locked_after_provision(uint8_t *lock_state);
+uint32_t trusty_write_device_locked_after_provision(uint8_t lock_state);
 uint32_t trusty_read_flash_lock_state(uint8_t *flash_lock_state);
 uint32_t trusty_write_flash_lock_state(uint8_t flash_lock_state);
 uint32_t write_to_keymaster
