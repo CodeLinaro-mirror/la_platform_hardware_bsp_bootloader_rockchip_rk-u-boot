@@ -43,17 +43,7 @@
  * that's what's being used.
  */
 static struct fstab* open_fstab(void) {
-#if 0
   struct fstab* fstab = fs_mgr_read_fstab_default();
-#else
-  char propbuf[PROPERTY_VALUE_MAX];
-  char fstab_name[PROPERTY_VALUE_MAX + 32];
-  struct fstab* fstab;
-
-  property_get("ro.hardware", propbuf, "");
-  snprintf(fstab_name, sizeof(fstab_name), "/fstab.%s", propbuf);
-  fstab = fs_mgr_read_fstab(fstab_name);
-#endif
 
   if (fstab != NULL) {
     return fstab;
