@@ -1989,7 +1989,6 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 				return;
 			}
 
-			fastboot_tx_write_str("OKAY");
 #ifdef CONFIG_FASTBOOT_FLASH_MMC_DEV
 			fb_mmc_erase(USERDATA_PARTITION_NAME, response);
 #endif
@@ -1997,6 +1996,7 @@ static void cb_oem(struct usb_ep *ep, struct usb_request *req)
 #ifdef CONFIG_FASTBOOT_FLASH_NAND_DEV
 			fb_nand_erase(USERDATA_PARTITION_NAME, response);
 #endif
+			fastboot_tx_write_str("OKAY");
 			printf("Device erase response: %s\n", response);
 		}
 #else
